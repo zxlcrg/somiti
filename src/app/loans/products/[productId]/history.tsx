@@ -16,10 +16,17 @@ export async function ProductHistory({ history, locale, chargeLabel }: { history
   const t = await getTranslations("loans");
   const tr = (key: string, values?: Record<string, string | number>) => t(key as "title", values as never);
 
+  // The charge word as it stood after each edit, for its allocation line: walk back from today's word.
+  const labelAfter = new Map<string, string>();
+  let label: string = chargeLabel;
+  for (const edit of history) {
+    labelAfter.set(edit.id, label);
+    const changed = edit.fields.find((f) => f.field === "chargeLabel");
+    if (changed?.oldValue) label = changed.oldValue;
+  }
+
   const item = (edit: LoanProductEditView) => {
-    // The charge word as it stood after this edit, for the allocation line.
-    const labelAfter = edit.fields.find((f) => f.field === "chargeLabel")?.newValue ?? chargeLabel;
-    const word = t(`chargeLabel.${labelAfter as ChargeLabel}`);
+    const word = t(`chargeLabel.${(labelAfter.get(edit.id) ?? chargeLabel) as ChargeLabel}`);
     return (
       <li key={edit.id} className="history-item">
         <span className="history-avatar" aria-hidden="true">

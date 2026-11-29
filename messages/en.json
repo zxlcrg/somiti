@@ -2081,7 +2081,7 @@
       "fixErrors": "Please fix the highlighted fields ({count, number}).",
       "stale": "Someone else changed this product while you were editing, so this save was stopped. Your typed changes are still shown. Note them, press Reload to see the latest, then make them again.",
       "reload": "Reload",
-      "saved": "Loan product {code} saved. New applications get the new terms.",
+      "saved": "{name} ({code}) saved. Applications made from now on get the new terms; running loans keep theirs.",
       "unchanged": "Nothing was changed.",
       "leaveTitle": "Your changes are not saved. Leave this page anyway?",
       "stay": "Keep editing",
@@ -2108,7 +2108,9 @@
         "active": "Taking applications"
       },
       "keepLoans": "{count, plural, one {{n} running loan} other {{n} running loans}}",
-      "keepApplications": "{count, plural, one {{n} waiting application} other {{n} waiting applications}}"
+      "keepApplications": "{count, plural, one {{n} waiting application} other {{n} waiting applications}}",
+      "renamed": "{name} ({code}) renamed. The terms did not change.",
+      "seeProduct": "See it ↓"
     },
     "productHistory": {
       "title": "Change history",

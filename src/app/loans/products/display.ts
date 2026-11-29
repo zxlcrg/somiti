@@ -63,7 +63,8 @@ export function canonical(field: ProductField, raw: string): string {
 }
 
 /** Stored terms (paisa, basis points) as the form types them. */
-export function formValues(p: {
+export function formValues(
+  p: {
   nameEn: string;
   nameBn: string | null;
   method: string;
@@ -78,9 +79,14 @@ export function formValues(p: {
   processingFeeBp: number;
   lateFine: bigint | null;
   settlementRebateBp: number;
-}): ProductValues {
-  const pct = (bp: number) => (bp === 0 ? "" : (bp / 100).toString());
-  const taka = (paisa: bigint) => (paisa % 100n === 0n ? (paisa / 100n).toString() : (Number(paisa) / 100).toFixed(2));
+  },
+  locale: Locale = "en",
+): ProductValues {
+  // In the page's digits, amounts grouped the local way (১,০০,০০০), so the boxes read like what is typed.
+  const digits = (s: string) => (locale === "bn" ? toBanglaDigits(s) : s);
+  const pct = (bp: number) => (bp === 0 ? "" : digits((bp / 100).toString()));
+  const taka = (paisa: bigint) =>
+    paisa % 100n === 0n ? formatInteger(paisa / 100n, locale) : digits((Number(paisa) / 100).toFixed(2));
   return {
     nameEn: p.nameEn,
     nameBn: p.nameBn ?? "",
@@ -89,10 +95,10 @@ export function formValues(p: {
     chargeLabel: p.chargeLabel,
     allocation: p.allocation,
     guarantors: String(p.guarantors),
-    rate: (p.rateBp / 100).toString(),
+    rate: digits((p.rateBp / 100).toString()),
     minAmount: taka(p.minAmount),
     maxAmount: taka(p.maxAmount),
-    maxInstallments: String(p.maxInstallments),
+    maxInstallments: digits(String(p.maxInstallments)),
     fee: pct(p.processingFeeBp),
     lateFine: p.lateFine ? taka(p.lateFine) : "",
     rebate: pct(p.settlementRebateBp),
@@ -116,7 +122,7 @@ export function showStored(field: ProductField | "active", stored: string | null
     case "chargeLabel":
       return t(`chargeLabel.${stored}`);
     case "allocation":
-      return t(`allocation.${stored}`, { charge: chargeWord });
+      return t(`allocation.${stored}`, { charge: stored === "principal_first" ? chargeWord.toLowerCase() : chargeWord });
     case "guarantors":
       return stored === "0" ? t("productForm.noGuarantors") : formatInteger(Number(stored), locale);
     case "active":

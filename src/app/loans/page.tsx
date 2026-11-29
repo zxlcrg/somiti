@@ -126,9 +126,12 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
       )}
 
       {editedProduct && (
-        <p className={change === "saved" ? "celebrate" : "notice"} role="status">
-          <span aria-hidden="true">{change === "saved" ? "✅" : "ℹ️"}</span>{" "}
-          {change === "saved" ? t("productEdit.saved", { code: editedProduct.code }) : t("productEdit.unchanged")}
+        <p className={change === "unchanged" ? "notice" : "celebrate"} role="status">
+          <span aria-hidden="true">{change === "unchanged" ? "ℹ️" : "✅"}</span>{" "}
+          {change === "unchanged"
+            ? t("productEdit.unchanged")
+            : t(change === "renamed" ? "productEdit.renamed" : "productEdit.saved", { name: primaryName(editedProduct, locale), code: editedProduct.code })}{" "}
+          <a href={`#product-${editedProduct.id}`}>{t("productEdit.seeProduct")}</a>
         </p>
       )}
 
@@ -233,7 +236,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
         ) : (
           <div className="loan-products">
             {products.map((p) => (
-              <article key={p.id} className={`loan-product m-${p.method}${p.active ? "" : " off"}`}>
+              <article key={p.id} id={`product-${p.id}`} className={`loan-product m-${p.method}${p.active ? "" : " off"}${p.id === editedProduct?.id && change !== "unchanged" ? " just-edited" : ""}`}>
                 <header>
                   <span className="product-code">{p.code}</span>
                   <span className={`chip method-${p.method}`}>{t(`method.${p.method}`)}</span>
@@ -282,7 +285,8 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
                   {manage && (
                     <span className="product-actions">
                       <Link href={`/loans/products/${p.id}/edit`} className="btn ghost small" aria-label={t("products.editLabel", { code: p.code })}>
-                        <span aria-hidden="true">✎</span> {t("products.edit")}
+                        <span aria-hidden="true">✎</span>
+                        <span>{t("products.edit")}</span>
                       </Link>
                       <form action={setLoanProductActiveAction.bind(null, p.id, !p.active)}>
                         <button className="btn ghost small">{p.active ? t("products.switchOff") : t("products.switchOn")}</button>

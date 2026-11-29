@@ -206,6 +206,38 @@ describe("editing a loan product", () => {
   });
 });
 
+describe("editing a loan product: more cases", () => {
+  it("adds a late fine where there was none, edits a switched-off product, and keeps a note on a rename", async () => {
+    const s = await setup();
+    await edit(s, { lateFine: "", reason: "No fines for now" });
+    await s.t.run((ctx) => setLoanProductActive(ctx, s.productId, false, { userId: s.t.adminUserId }));
+    expect(await edit(s, { lateFine: "৭৫", reason: "Fines back" })).toMatchObject({ ok: true, fields: ["lateFine"] });
+    expect(await edit(s, { nameEn: "Small business loan", reason: "Name used in the bylaws" })).toMatchObject({ ok: true, fields: ["nameEn"] });
+    const h = await s.t.run((ctx) => loanProductEditHistory(ctx, s.productId));
+    expect(h[0]).toMatchObject({ reason: "Name used in the bylaws", fields: [{ field: "nameEn", newValue: "Small business loan" }] });
+    expect(h[1]!.fields).toEqual([{ field: "lateFine", oldValue: null, newValue: "7500" }]);
+    expect(await s.t.run((ctx) => getLoanProduct(ctx, s.productId))).toMatchObject({ active: false, lateFine: 75_00n });
+  });
+
+  it("refuses an unchanged form from an older revision as out of date, not as no change", async () => {
+    const s = await setup();
+    await edit(s, { nameEn: "Renamed" });
+    expect(await edit(s, { expectedRevision: 0 })).toEqual({ ok: false, errors: {}, form: "stale" });
+  });
+
+  it("counts a running loan as on older terms only after a money rule changes", async () => {
+    const s = await setup();
+    const l = (await apply(s, s.members[0])) as { loanId: string };
+    await s.t.run((ctx) => approveLoan(ctx, { loanId: l.loanId, userId: s.secretary }));
+    await s.t.run((ctx) => disburseLoan(ctx, { loanId: l.loanId, method: "cash", userId: s.t.adminUserId }));
+    await edit(s, { nameEn: "Renamed" });
+    await s.t.run((ctx) => setLoanProductActive(ctx, s.productId, false, { userId: s.t.adminUserId }));
+    expect(await s.t.run((ctx) => getLoanProduct(ctx, s.productId))).toMatchObject({ liveLoans: 1, olderTermsLoans: 0 });
+    await edit(s, { rate: "14", reason: "New rate" });
+    expect(await s.t.run((ctx) => getLoanProduct(ctx, s.productId))).toMatchObject({ olderTermsLoans: 1 });
+  });
+});
+
 describe("running loans keep their terms", () => {
   it("leaves paid-out loans and waiting applications exactly as they were; new applications get the new terms", async () => {
     const s = await setup();

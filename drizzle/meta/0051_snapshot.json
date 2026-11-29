@@ -1,5 +1,5 @@
 {
-  "id": "e466bb7e-03ea-4f94-9d0e-53995a2bffd7",
+  "id": "349147b4-6be4-4a33-97a4-b87fa7ed1986",
   "prevId": "6c1a140e-2fad-4669-9931-7fe1937fd9b5",
   "version": "7",
   "dialect": "postgresql",
@@ -4832,6 +4832,33 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "loan_by_product": {
+          "name": "loan_by_product",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

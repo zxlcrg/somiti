@@ -22,6 +22,20 @@ const FREQUENCIES: { key: LoanFrequency; icon: string }[] = [
   { key: "monthly", icon: "🌙" },
 ];
 const MAX_REASON = 500;
+
+/** Radio-group keys: arrows move the choice (and focus) to the next or previous option. */
+function radioKeys(ev: React.KeyboardEvent<HTMLElement>) {
+  const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+  if (!keys.includes(ev.key)) return;
+  const items = Array.from(ev.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+  const at = items.findIndex((b) => b === document.activeElement);
+  if (at < 0) return;
+  ev.preventDefault();
+  const step = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : -1;
+  const next = items[(at + step + items.length) % items.length]!;
+  next.focus();
+  next.click();
+}
 const FORM_ID = "loan-product-form";
 
 type Field = ProductField | "code";
@@ -94,11 +108,12 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
   const rateBp = parsePercent(v.rate, 10_000);
   const feeBp = v.fee.trim() ? parsePercent(v.fee, 1000) : 0;
   const max = parseTaka(v.maxAmount);
+  const min = parseTaka(v.minAmount);
   const lateFine = v.lateFine.trim() ? parseTaka(v.lateFine) : null;
   const nText = toLatinDigits(v.maxInstallments.trim());
   const n = /^\d{1,3}$/.test(nText) ? Number(nText) : 0;
   const example =
-    rateBp !== null && max && max > 0n && n >= 1 && n <= 520 && max / BigInt(n) >= 100n
+    rateBp !== null && max && max > 0n && !(min !== null && min > max) && n >= 1 && n <= 520 && max / BigInt(n) >= 100n
       ? summarize(buildSchedule({ principal: max, method: v.method as LoanMethod, rateBp, frequency: v.frequency as LoanFrequency, installments: n }, "2026-01-01"))
       : null;
   const charge = t(`chargeLabel.${v.chargeLabel as "interest"}`);
@@ -198,7 +213,7 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
               value={v[f]}
               onChange={(ev) => set(f, ev.target.value)}
               aria-invalid={err(f) ? true : undefined}
-              aria-describedby={err(f) ? `${f}-error` : undefined}
+              aria-describedby={err(f) ? `${f}-error` : opts.hint ? `${f}-hint` : undefined}
               placeholder={opts.placeholder}
             />
             {opts.suffix && <span aria-hidden="true">{opts.suffix}</span>}
@@ -214,7 +229,7 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
             className={f === "code" ? "code-input" : undefined}
             onChange={(ev) => set(f, f === "code" ? ev.target.value.toUpperCase() : ev.target.value)}
             aria-invalid={err(f) ? true : undefined}
-            aria-describedby={err(f) ? `${f}-error` : undefined}
+            aria-describedby={err(f) ? `${f}-error` : opts.hint ? `${f}-hint` : undefined}
             placeholder={opts.placeholder}
           />
         )}
@@ -223,7 +238,7 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
             {err(f)}
           </small>
         ) : changed ? null : opts.hint ? (
-          <small>{opts.hint}</small>
+          <small id={`${f}-hint`}>{opts.hint}</small>
         ) : null}
         {f !== "code" && wasLine(f)}
       </div>
@@ -236,9 +251,9 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
         {label}
         {dot(f)}
       </span>
-      <div className="choice-tiles" role="radiogroup" aria-label={label}>
+      <div className="choice-tiles" role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
         {items.map((it) => (
-          <button key={it.key} type="button" role="radio" aria-checked={v[f] === it.key} className={`choice c-${it.key}${v[f] === it.key ? " on" : ""}`} onClick={() => set(f, it.key)}>
+          <button key={it.key} type="button" role="radio" aria-checked={v[f] === it.key} tabIndex={v[f] === it.key ? 0 : -1} className={`choice c-${it.key}${v[f] === it.key ? " on" : ""}`} onClick={() => set(f, it.key)}>
             <span className="choice-icon" aria-hidden="true">
               {it.icon}
             </span>
@@ -322,9 +337,9 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
                 {t("productForm.chargeLabel")}
                 {dot("chargeLabel")}
               </span>
-              <div className="seg" role="radiogroup" aria-label={t("productForm.chargeLabel")}>
+              <div className="seg" role="radiogroup" aria-label={t("productForm.chargeLabel")} onKeyDown={radioKeys}>
                 {(["service_charge", "interest"] as const).map((c) => (
-                  <button key={c} type="button" role="radio" aria-checked={v.chargeLabel === c} className={v.chargeLabel === c ? "on" : undefined} onClick={() => set("chargeLabel", c)}>
+                  <button key={c} type="button" role="radio" aria-checked={v.chargeLabel === c} tabIndex={v.chargeLabel === c ? 0 : -1} className={v.chargeLabel === c ? "on" : undefined} onClick={() => set("chargeLabel", c)}>
                     {t(`chargeLabel.${c}`)}
                   </button>
                 ))}
@@ -336,10 +351,10 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
                 {t("productForm.allocation")}
                 {dot("allocation")}
               </span>
-              <div className="seg" role="radiogroup" aria-label={t("productForm.allocation")}>
+              <div className="seg" role="radiogroup" aria-label={t("productForm.allocation")} onKeyDown={radioKeys}>
                 {(["interest_first", "principal_first"] as const).map((a) => (
-                  <button key={a} type="button" role="radio" aria-checked={v.allocation === a} className={v.allocation === a ? "on" : undefined} onClick={() => set("allocation", a)}>
-                    {t(`allocation.${a}`, { charge })}
+                  <button key={a} type="button" role="radio" aria-checked={v.allocation === a} tabIndex={v.allocation === a ? 0 : -1} className={v.allocation === a ? "on" : undefined} onClick={() => set("allocation", a)}>
+                    {t(`allocation.${a}`, { charge: a === "principal_first" ? charge.toLowerCase() : charge })}
                   </button>
                 ))}
               </div>
@@ -350,9 +365,9 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
                 {t("productForm.guarantors")}
                 {dot("guarantors")}
               </span>
-              <div className="seg" role="radiogroup" aria-label={t("productForm.guarantors")}>
+              <div className="seg" role="radiogroup" aria-label={t("productForm.guarantors")} onKeyDown={radioKeys}>
                 {(["0", "1", "2", "3"] as const).map((g) => (
-                  <button key={g} type="button" role="radio" aria-checked={v.guarantors === g} className={v.guarantors === g ? "on" : undefined} onClick={() => set("guarantors", g)}>
+                  <button key={g} type="button" role="radio" aria-checked={v.guarantors === g} tabIndex={v.guarantors === g ? 0 : -1} className={v.guarantors === g ? "on" : undefined} onClick={() => set("guarantors", g)}>
                     {g === "0" ? t("productForm.noGuarantors") : formatInteger(Number(g), locale)}
                   </button>
                 ))}
@@ -521,7 +536,7 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
       {edit && (
         <dialog
           ref={leaveRef}
-          className="leave-dialog"
+          className="leave-dialog lpf-leave"
           aria-labelledby="leave-title"
           onClose={() => leaveTo && stay()}
           onCancel={(ev) => {
@@ -531,6 +546,9 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
         >
           <p id="leave-title">{t("productEdit.leaveTitle")}</p>
           <div className="leave-buttons">
+            <button type="button" className="btn primary" onClick={stay} autoFocus>
+              {t("productEdit.stay")}
+            </button>
             <button
               type="button"
               className="btn ghost danger"
@@ -542,9 +560,6 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
               }}
             >
               {t("productEdit.leave")}
-            </button>
-            <button type="button" className="btn primary" onClick={stay} autoFocus>
-              {t("productEdit.stay")}
             </button>
           </div>
         </dialog>

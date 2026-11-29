@@ -122,17 +122,15 @@ export async function updateLoanProduct(
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   if (fields.length === 0) return { ok: true, changed: false };
 
+  // The settings are local to this transaction; if the update fails the transaction is over anyway,
+  // so they are cleared only after a successful save (a cleanup query would hide the real error).
   await setEditActor(ctx, actor, reason);
-  let saved: { revision: number } | undefined;
-  try {
-    [saved] = await tx
-      .update(loanProduct)
-      .set(patch)
-      .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)))
-      .returning({ revision: loanProduct.revision });
-  } finally {
-    await clearEditActor(ctx);
-  }
+  const [saved] = await tx
+    .update(loanProduct)
+    .set(patch)
+    .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)))
+    .returning({ revision: loanProduct.revision });
+  await clearEditActor(ctx);
 
   const str = (v: unknown) => (typeof v === "bigint" ? v.toString() : v);
   const before: Record<string, unknown> = {};
@@ -167,12 +165,17 @@ export async function getLoanProduct(ctx: TenantTx, productId: string): Promise<
   const [row] = await tx
     .select({
       waiting: sql<number>`(select count(*)::int from loan l where l.tenant_id = ${tenantId} and l.product_id = ${productId} and l.status in ('applied', 'approved'))`,
-      olderTermsLoans: sql<number>`(select count(*)::int from loan l where l.tenant_id = ${tenantId} and l.product_id = ${productId} and l.status = 'disbursed' and l.product_revision < ${loanProduct.revision})`,
+      // Renames and switching on/off don't change terms, so only revisions that changed a money rule count.
+      olderTermsLoans: sql<number>`(select count(*)::int from loan l where l.tenant_id = ${tenantId} and l.product_id = ${productId} and l.status = 'disbursed'
+        and l.product_revision < coalesce((select max(e.revision) from loan_product_edit e
+          where e.tenant_id = ${tenantId} and e.product_id = ${productId}
+            and exists (select 1 from loan_product_edit_field f where f.tenant_id = e.tenant_id and f.edit_id = e.id
+                         and f.field not in ('name_en', 'name_bn', 'active'))), 0))`,
     })
     .from(loanProduct)
     .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)));
   if (!row) return null;
-  const product = (await listLoanProducts(ctx)).find((p) => p.id === productId);
+  const [product] = await listLoanProducts(ctx, { id: productId });
   return product ? { ...product, waiting: row.waiting, olderTermsLoans: row.olderTermsLoans } : null;
 }
 

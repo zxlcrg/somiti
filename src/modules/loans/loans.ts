@@ -120,7 +120,10 @@ export async function applyForLoan(ctx: TenantTx, input: LoanApplicationInput, a
   const [product] = await tx
     .select()
     .from(loanProduct)
-    .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, input.productId)));
+    .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, input.productId)))
+    // A locking read waits for an edit being saved, so the terms copied here and the
+    // revision the database stamps on the loan always belong together.
+    .for("share");
   if (!product) return { ok: false, errors: { productId: "invalid_product" } };
   if (!product.active) return { ok: false, errors: { productId: "product_inactive" } };
 

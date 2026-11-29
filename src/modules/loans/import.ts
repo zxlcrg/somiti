@@ -308,6 +308,8 @@ export async function importLoans(ctx: TenantTx, input: { csv: string; batchKey:
     .select({ scope: idempotencyKey.scope, requestHash: idempotencyKey.requestHash })
     .from(idempotencyKey)
     .where(and(eq(idempotencyKey.tenantId, tenantId), eq(idempotencyKey.key, batch)));
+  // Hold the products still while importing, so each loan's copied terms match the revision stamped on it.
+  await tx.execute(sql`select id from loan_product where tenant_id = ${tenantId} for share`);
   const preview = await previewLoanImport(ctx, input.csv);
   const summary: LoanImportSummary = {
     loans: preview.totals.loans,

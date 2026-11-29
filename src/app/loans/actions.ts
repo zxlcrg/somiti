@@ -129,8 +129,9 @@ export async function updateLoanProductAction(productId: string, prev: EditProdu
   for (const f of EDIT_FIELDS) values[f] = field(form, f);
   const user = await signedIn();
   if (!canManageLoanProducts(user.roles)) return { values, form: "forbidden", attempt };
+  // A form always sends the revision it showed; anything else is treated as out of date.
+  if (!/^\d{1,9}$/.test(values.revision ?? "")) return { values, form: "stale", attempt };
   const revision = Number(values.revision);
-  if (!Number.isInteger(revision) || revision < 0) return { values, form: "stale", attempt };
   let result;
   try {
     const dev = await device();
@@ -165,7 +166,9 @@ export async function updateLoanProductAction(productId: string, prev: EditProdu
   }
   if (!result.ok) return { values, errors: result.errors, form: result.form, attempt };
   revalidatePath("/loans");
-  redirect(`/loans?edited=${productId}&change=${result.changed ? "saved" : "unchanged"}#products`);
+  // The page opens at the top, where the message is; the edited card is highlighted below it.
+  const change = !result.changed ? "unchanged" : result.fields.every((f) => f === "nameEn" || f === "nameBn") ? "renamed" : "saved";
+  redirect(`/loans?edited=${productId}&change=${change}`);
 }
 
 export async function setLoanProductActiveAction(productId: string, active: boolean): Promise<void> {

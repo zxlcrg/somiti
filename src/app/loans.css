@@ -2244,12 +2244,70 @@ a.g-who:hover strong {
 }
 
 .loan-product-form .has-error .suffix-input,
-.loan-product-form .has-error .money-input {
+.loan-product-form .has-error .money-input,
+.loan-product-form.is-edit .field.is-changed.has-error > input,
+.loan-product-form.is-edit .field.is-changed.has-error .money-input,
+.loan-product-form.is-edit .field.is-changed.has-error .suffix-input {
   border-color: #e5484d;
+  background: var(--card);
 }
 
+/* The product form lays its fields out itself (savings.css isn't loaded on these pages). */
 .loan-product-form .form-grid {
-  row-gap: 1.1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem 1rem;
+  align-items: start;
+}
+
+.loan-product-form .form-grid .field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.choice-group > small {
+  display: block;
+  margin-top: 0.45rem;
+}
+
+.loan-product-form .undo {
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem;
+}
+
+.loan-product-form .seg button {
+  min-height: 2.75rem;
+}
+
+.product-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.loan-product.just-edited {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), var(--shadow);
+}
+
+.lpf-leave .leave-buttons .btn {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 760px) {
+  .loan-product-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lpf-leave .leave-buttons {
+    flex-direction: column;
+  }
+
+  .lpf-leave .leave-buttons .btn {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 .keep-card.keep-top {

@@ -225,6 +225,8 @@ export const loan = pgTable(
     unique("loan_entry").on(t.tenantId, t.entryId),
     index("loan_member").on(t.tenantId, t.memberId),
     index("loan_status").on(t.tenantId, t.status, t.createdAt),
+    // Per-product counts (running loans, waiting applications) and the product foreign key.
+    index("loan_by_product").on(t.tenantId, t.productId, t.status),
     foreignKey({ name: "loan_member_fk", columns: [t.tenantId, t.memberId], foreignColumns: [member.tenantId, member.id] }),
     foreignKey({ name: "loan_product_fk", columns: [t.tenantId, t.productId], foreignColumns: [loanProduct.tenantId, loanProduct.id] }),
     foreignKey({ name: "loan_applied_by_fk", columns: [t.tenantId, t.appliedBy], foreignColumns: [appUser.tenantId, appUser.id] }),

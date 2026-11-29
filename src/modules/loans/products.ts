@@ -203,16 +203,12 @@ export async function setLoanProductActive(
   if (!UUID.test(productId)) return false;
   // Who, for the database's history trigger (drizzle/0052); local to this transaction.
   await setEditActor(ctx, actor);
-  let row: { id: string } | undefined;
-  try {
-    [row] = await tx
-      .update(loanProduct)
-      .set({ active })
-      .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)))
-      .returning({ id: loanProduct.id });
-  } finally {
-    await clearEditActor(ctx);
-  }
+  const [row] = await tx
+    .update(loanProduct)
+    .set({ active })
+    .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)))
+    .returning({ id: loanProduct.id });
+  await clearEditActor(ctx);
   if (!row) return false;
   await recordAudit(ctx, {
     actorUserId: actor.userId,
@@ -241,7 +237,7 @@ export async function clearEditActor({ tx }: TenantTx): Promise<void> {
                               set_config('app.device', '', true)`);
 }
 
-export async function listLoanProducts({ tx, tenantId }: TenantTx, opts: { activeOnly?: boolean } = {}): Promise<LoanProductView[]> {
+export async function listLoanProducts({ tx, tenantId }: TenantTx, opts: { activeOnly?: boolean; id?: string } = {}): Promise<LoanProductView[]> {
   const rows = await tx
     .select({
       id: loanProduct.id,
@@ -269,7 +265,13 @@ export async function listLoanProducts({ tx, tenantId }: TenantTx, opts: { activ
       ),
     })
     .from(loanProduct)
-    .where(and(eq(loanProduct.tenantId, tenantId), opts.activeOnly ? eq(loanProduct.active, true) : undefined))
+    .where(
+      and(
+        eq(loanProduct.tenantId, tenantId),
+        opts.activeOnly ? eq(loanProduct.active, true) : undefined,
+        opts.id ? eq(loanProduct.id, opts.id) : undefined,
+      ),
+    )
     .orderBy(asc(loanProduct.code));
   return rows as LoanProductView[];
 }

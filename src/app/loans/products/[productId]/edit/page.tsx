@@ -47,7 +47,7 @@ export default async function EditLoanProductPage({ params }: { params: Promise<
           productId: product.id,
           code: product.code,
           revision: product.revision,
-          original: formValues(product),
+          original: formValues(product, locale),
           liveLoans: product.liveLoans,
           waiting: product.waiting,
         }}

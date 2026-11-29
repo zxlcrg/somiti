@@ -1,11 +1,13 @@
 -- Loan product edits: every change is recorded by the database itself, with
 -- who, when, why and the old and new value of each term. Running loans never
--- move: their terms were copied when the member applied, and 0046's
--- loan_guard_update keeps them frozen (now including the charge word and the
--- product revision).
+-- move: their terms were copied when the member applied; 0046's
+-- loan_guard_update keeps them frozen, and loan_freeze_product_terms below
+-- does the same for the charge word and the product revision.
 --
 -- Runs as somiti_owner. Reuses SM002 (append-only, 0001's forbid_change) and
 -- SM022 (a change made without saying who made it, as in 0050).
+-- SM023 is a new loan whose copied terms don't match its product (the product
+-- changed while the application was being made: try again).
 --
 -- How an edit works: the app sets app.user_id (and optionally app.edit_reason
 -- and app.device) for its transaction, then updates loan_product. The BEFORE
@@ -23,13 +25,17 @@
 -- Loans made so far carry their product's charge word as it is today: it has
 -- never been editable, so that is the word on their papers. 0051 gave them
 -- product_revision 0, the only revision there has been.
-ALTER TABLE loan DISABLE TRIGGER loan_guard_update;
---> statement-breakpoint
-UPDATE loan l SET charge_label = p.charge_label
-  FROM loan_product p
- WHERE p.tenant_id = l.tenant_id AND p.id = l.product_id AND l.charge_label <> p.charge_label;
---> statement-breakpoint
-ALTER TABLE loan ENABLE TRIGGER loan_guard_update;
+-- One statement, so the guard can never be left switched off (this file runs in
+-- the migrator's single transaction anyway).
+DO $$
+BEGIN
+  ALTER TABLE loan DISABLE TRIGGER loan_guard_update;
+  UPDATE loan l SET charge_label = p.charge_label
+    FROM loan_product p
+   WHERE p.tenant_id = l.tenant_id AND p.id = l.product_id AND l.charge_label <> p.charge_label;
+  ALTER TABLE loan ENABLE TRIGGER loan_guard_update;
+END
+$$;
 --> statement-breakpoint
 
 -- The charge word and product revision are part of a loan's frozen terms.
@@ -48,14 +54,29 @@ CREATE TRIGGER loan_freeze_product_terms BEFORE UPDATE ON loan
   FOR EACH ROW EXECUTE FUNCTION loan_freeze_product_terms();
 --> statement-breakpoint
 
--- A new loan records the revision it was really made under, whatever the INSERT says.
+-- A new loan records the revision it was really made under, and the database
+-- decides its charge word, whatever the INSERT says. Its copied money terms
+-- must match the product as it is now: if an edit was saved while the
+-- application was being made, the insert fails (SM023) instead of recording
+-- old terms under a new revision. (The app also reads the product FOR SHARE.)
+-- Imported loans keep the product's terms too, with no processing fee.
 CREATE FUNCTION loan_stamp_product_revision() RETURNS trigger
   LANGUAGE plpgsql
   AS $$
+DECLARE
+  p loan_product%ROWTYPE;
 BEGIN
-  SELECT p.revision INTO NEW.product_revision
-    FROM loan_product p
-   WHERE p.tenant_id = NEW.tenant_id AND p.id = NEW.product_id;
+  SELECT * INTO p FROM loan_product WHERE tenant_id = NEW.tenant_id AND id = NEW.product_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'unknown loan product %', NEW.product_id USING ERRCODE = '23503';
+  END IF;
+  IF NEW.method <> p.method OR NEW.rate_bp <> p.rate_bp OR NEW.frequency <> p.frequency
+     OR NEW.allocation <> p.allocation OR NEW.late_fine IS DISTINCT FROM p.late_fine
+     OR NEW.settlement_rebate_bp <> p.settlement_rebate_bp THEN
+    RAISE EXCEPTION 'loan product % changed while the loan was being made; try again', NEW.product_id USING ERRCODE = 'SM023';
+  END IF;
+  NEW.product_revision := p.revision;
+  NEW.charge_label := p.charge_label;
   RETURN NEW;
 END
 $$;

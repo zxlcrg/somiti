@@ -34,4 +34,5 @@ ALTER TABLE "loan_product_edit" ADD CONSTRAINT "loan_product_edit_changed_by_fk"
 ALTER TABLE "loan_product_edit_field" ADD CONSTRAINT "loan_product_edit_field_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "loan_product_edit_field" ADD CONSTRAINT "loan_product_edit_field_edit_fk" FOREIGN KEY ("tenant_id","edit_id") REFERENCES "public"."loan_product_edit"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "loan_product_edit_tenant_changed_at" ON "loan_product_edit" USING btree ("tenant_id","changed_at");--> statement-breakpoint
+CREATE INDEX "loan_by_product" ON "loan" USING btree ("tenant_id","product_id","status");--> statement-breakpoint
 ALTER TABLE "loan_product" ADD CONSTRAINT "loan_product_revision_not_negative" CHECK ("loan_product"."revision" >= 0);
