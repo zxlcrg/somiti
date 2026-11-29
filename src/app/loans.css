@@ -342,6 +342,123 @@
   margin: 0;
 }
 
+.product-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* ---------- Editing a product ---------- */
+
+.loan-product-form.is-edit .field.is-changed > input,
+.loan-product-form.is-edit .field.is-changed .money-input,
+.loan-product-form.is-edit .field.is-changed .suffix-input {
+  border-color: color-mix(in srgb, #f2a900 70%, var(--line));
+  background: color-mix(in srgb, #f2a900 7%, var(--card));
+}
+
+.loan-product-form.is-edit .choice-group.is-changed .choice.on,
+.loan-product-form.is-edit .choice-group.is-changed .seg button.on {
+  box-shadow: 0 0 0 2px color-mix(in srgb, #f2a900 70%, transparent);
+}
+
+.choice-group > small.was {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.45rem;
+  color: var(--muted);
+}
+
+.choice-group > small.was b {
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+
+.code-locked .product-code.big {
+  justify-self: start;
+  font-size: 1.05rem;
+  padding: 0.35rem 0.8rem;
+}
+
+.code-locked {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+
+.keep-card {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+}
+
+.keep-card p {
+  margin: 0.25rem 0 0;
+  line-height: 1.5;
+}
+
+.keep-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  font-size: 1.1rem;
+}
+
+.lpf-changes {
+  box-shadow: none;
+}
+
+.lpf-side .reason-section .field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.lpf-side .reason-section textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.65rem 0.85rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.lpf-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.lpf-actions .btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 2.9rem;
+}
+
+.lpf-form-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.product-history {
+  margin-top: 1.5rem;
+}
+
 /* ---------- New product form ---------- */
 
 .loan-product-form,
@@ -2084,4 +2201,131 @@ a.g-who:hover strong {
 
 .write-off-banner p {
   margin: 0.25rem 0 0;
+}
+
+/* A percent box with its unit after the number ("12 % a year"), styled like the taka box. */
+.suffix-input {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--fg);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.suffix-input input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.35rem 0.5rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  outline: 0;
+}
+
+.suffix-input span {
+  padding-right: 0.75rem;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.suffix-input:focus-within,
+.loan-product-form .money-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.loan-product-form .has-error .suffix-input,
+.loan-product-form .has-error .money-input,
+.loan-product-form.is-edit .field.is-changed.has-error > input,
+.loan-product-form.is-edit .field.is-changed.has-error .money-input,
+.loan-product-form.is-edit .field.is-changed.has-error .suffix-input {
+  border-color: #e5484d;
+  background: var(--card);
+}
+
+/* The product form lays its fields out itself (savings.css isn't loaded on these pages). */
+.loan-product-form .form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem 1rem;
+  align-items: start;
+}
+
+.loan-product-form .form-grid .field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.choice-group > small {
+  display: block;
+  margin-top: 0.45rem;
+}
+
+.loan-product-form .undo {
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem;
+}
+
+.loan-product-form .seg button {
+  min-height: 2.75rem;
+}
+
+.product-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.loan-product.just-edited {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), var(--shadow);
+}
+
+.lpf-leave .leave-buttons .btn {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 760px) {
+  .loan-product-form .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lpf-leave .leave-buttons {
+    flex-direction: column;
+  }
+
+  .lpf-leave .leave-buttons .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.keep-card.keep-top {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .keep-card.keep-top {
+    display: flex;
+  }
+
+  .keep-card.keep-side {
+    display: none;
+  }
+}
+
+.flash-link {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
 }
