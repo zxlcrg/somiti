@@ -344,6 +344,20 @@
       "when": 1791841701594,
       "tag": "0048_entry_corrections_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795963828684,
+      "tag": "0049_member_edits",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795963829651,
+      "tag": "0050_member_edits_trail",
+      "breakpoints": true
     }
   ]
 }

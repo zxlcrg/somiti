@@ -12,6 +12,19 @@ export {
   type MemberStatus,
   type MemberView,
 } from "./service";
+export {
+  IDENTITY_FIELDS,
+  MAX_EDIT_REASON,
+  memberEditHistory,
+  updateMember,
+  type EditErrorCode,
+  type EditField,
+  type EditFieldErrors,
+  type EditMemberInput,
+  type EditMemberResult,
+  type HistoryField,
+  type MemberEditView,
+} from "./edit";
 export type { AdmitMemberInput, MemberErrorCode, MemberFieldErrors } from "./validation";
 export {
   ADULT_AGE,

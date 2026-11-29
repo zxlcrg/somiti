@@ -394,7 +394,8 @@
       "dob_after_admission": "Date of birth must be before the admission date.",
       "too_long": "That's too long.",
       "invalid": "Please check this field.",
-      "server": "Something went wrong on our side. Please try again."
+      "server": "Something went wrong on our side. Please try again.",
+      "reason_required": "Write why you are making this change."
     },
     "nominees": {
       "title": "Nominees",
@@ -645,6 +646,68 @@
         "server": "Something went wrong on our side. Nothing was paid out. Please try again.",
         "guarantor": "This member stands guarantor for a loan that is open or waiting."
       }
+    },
+    "edit": {
+      "button": "Edit details",
+      "title": "Edit member",
+      "heading": "Edit {name}'s details",
+      "subtitle": "Member no. {no} · admitted {date}. These two can't change. Every change you save is kept in the history.",
+      "was": "Before",
+      "undo": "Undo",
+      "empty": "(empty)",
+      "phoneHint": "SMS receipts will go to this number. English or Bangla digits are fine.",
+      "nidNew": "New NID number",
+      "nidKeep": "Leave empty to keep the NID ending in {last4}.",
+      "reasonRequired": "Why are you changing this?",
+      "reasonOptional": "Note (optional)",
+      "reason": "Reason for the change",
+      "reasonPlaceholder": "e.g. Name spelled as on the NID card",
+      "reasonWhy": "Needed because a name, guardian, NID or birth date is changing.",
+      "reasonHint": "Helps whoever reads the history later.",
+      "save": "Save changes",
+      "saveCount": "Save ({count, number})",
+      "saving": "Saving…",
+      "summary": "Changes to save",
+      "noChanges": "Nothing changed yet. Edit a field and it will show here.",
+      "keptNote": "Balances, savings, loans and receipts are not affected. Old values stay in the history.",
+      "saved": "Details saved.",
+      "unchanged": "Nothing was changed.",
+      "stale": "Someone else saved changes to this member while you were editing, so this save was stopped. Your typed changes are still shown here. Note them, press Reload to see the latest, then make them again.",
+      "reload": "Reload",
+      "inactive": "This member is no longer active, so their details can't be edited.",
+      "notFound": "This member was not found.",
+      "fields": {
+        "nameEn": "Name (English)",
+        "nameBn": "Name (Bangla)",
+        "guardianRelation": "Father or husband",
+        "guardianNameEn": "Guardian (English)",
+        "guardianNameBn": "Guardian (Bangla)",
+        "phone": "Mobile",
+        "address": "Address",
+        "nid": "NID",
+        "dateOfBirth": "Date of birth",
+        "commLocale": "SMS language",
+        "branchId": "Branch"
+      },
+      "removeNid": "Remove this NID (it was wrong or someone else's)",
+      "nidRemoved": "Will be removed",
+      "needsReason": "This change needs a reason (at the end of the form).",
+      "dobHint": "Pick the date from the calendar, or type it.",
+      "fixErrors": "Please fix the highlighted fields below ({count, number}).",
+      "leaveTitle": "Your changes are not saved. Leave this page anyway?",
+      "stay": "Keep editing",
+      "leave": "Leave without saving",
+      "changesCount": "Changes to save: {count, number}",
+      "seeHistory": "See the change history ↓"
+    },
+    "history": {
+      "title": "Change history",
+      "subtitle": "Every change to these details: who, when and why.",
+      "none": "No changes since admission.",
+      "someone": "Unknown user",
+      "revision": "Change {n}",
+      "to": "changed to",
+      "showAll": "Show older changes ({count, number})"
     }
   },
   "books": {

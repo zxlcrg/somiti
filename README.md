@@ -99,6 +99,26 @@ other staff can look members up.
   admission record can't be changed, and every admission is in the audit log.
 - `journal_line.member_id` now points at a real member.
 
+### Editing a member
+
+"Edit details" on a member's page (`/members/<id>/edit`) corrects names,
+father's or husband's name, mobile, address, NID, birth date and SMS language.
+The secretary, president and admin can edit; only active members.
+
+- Member number, admission date and every money record never change, so an
+  edit can't move a balance.
+- The database writes the history itself (`member_edit` and
+  `member_edit_field`, drizzle/0050): who, when, from which device, why, and
+  the old and new value of each field. The app can only read it, it is
+  append-only, and an update that doesn't name its user fails (SM022). The NID
+  appears there only as its last four digits.
+- Changing a name, guardian, NID or birth date needs a reason; contact details
+  don't. A wrong NID can be removed.
+- `member.revision` counts edits; a form saved after someone else's save is
+  refused instead of overwriting it.
+- Data fixes run by hand must set `app.user_id` (a real admin) and
+  `app.edit_reason` first, so they show in the history too.
+
 ### Nominees
 
 Who receives a member's savings if the member dies, on the member's page and

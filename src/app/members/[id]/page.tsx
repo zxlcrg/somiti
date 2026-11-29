@@ -18,8 +18,10 @@ import {
   exitSettlement,
   getMember,
   listNominees,
+  memberEditHistory,
   memberExits,
   shareHolding,
+  type MemberEditView,
   sharePrice,
 } from "@/modules/members";
 import { canApplyForLoans, canViewLoans, listLoans, memberGuarantees, type GuaranteeView, type LoanView } from "@/modules/loans";
@@ -28,6 +30,7 @@ import { requireUser } from "../../auth";
 import { MemberAvatar, memberHue } from "../member-avatar";
 import { LoansPanel } from "./loans-panel";
 import { ExitPanel, exitNotice } from "./exit-panel";
+import { HistoryPanel } from "./history-panel";
 import { NomineesPanel } from "./nominees-panel";
 import { PhotoDialog } from "./photo/photo-dialog";
 import { SavingsPanel } from "./savings-panel";
@@ -51,6 +54,7 @@ async function load(id: string) {
     blockers: [],
     loans: [] as LoanView[],
     guarantees: [] as GuaranteeView[],
+    history: [] as MemberEditView[],
   };
   if (!canViewMembers(user.roles)) return none;
   return withTenant(getAppDb(), user.tenantId, async (ctx) => {
@@ -74,6 +78,8 @@ async function load(id: string) {
       exits: await memberExits(ctx, member.id),
       settlement: await exitSettlement(ctx, member.id),
       blockers: await exitBlockers(ctx, member.id),
+      // Old phone numbers and addresses are personal data: only those who manage members see them.
+      history: canManageMembers(user.roles) ? await memberEditHistory(ctx, member.id, 20) : [],
     };
   });
 }
@@ -96,10 +102,10 @@ export default async function MemberPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ admitted?: string; nominees?: string; bought?: string; exit?: string }>;
+  searchParams: Promise<{ admitted?: string; nominees?: string; bought?: string; exit?: string; edited?: string }>;
 }) {
   const t = await getTranslations("members");
-  const { user, member, addedBy, nominees, holding, price, accounts, hasProducts, exits, settlement, blockers, loans, guarantees } = await load(
+  const { user, member, addedBy, nominees, holding, price, accounts, hasProducts, exits, settlement, blockers, loans, guarantees, history } = await load(
     (await params).id,
   );
   if (!canViewMembers(user.roles)) return <p className="notice">{t("noAccess")}</p>;
@@ -109,6 +115,8 @@ export default async function MemberPage({
   const locale: Locale = isLocale(raw) ? raw : defaultLocale;
   const search = await searchParams;
   const justAdmitted = search.admitted === "1";
+  const editNotice = search.edited === "saved" || search.edited === "unchanged" ? search.edited : undefined;
+  const canEdit = canManageMembers(user.roles) && member.status === "active";
   const nomineeNotice = search.nominees === "saved" || search.nominees === "unchanged" ? search.nominees : undefined;
   const digits = (s: string) => (locale === "bn" ? toBanglaDigits(s) : s);
   const name = primaryName(member, locale);
@@ -155,6 +163,21 @@ export default async function MemberPage({
         </p>
       )}
 
+      {editNotice && (
+        <p className={editNotice === "saved" ? "celebrate" : "edit-unchanged"} role="status">
+          {editNotice === "saved" ? (
+            <>
+              ✓ {t("edit.saved")}{" "}
+              <a href="#member-history" className="notice-link">
+                {t("edit.seeHistory")}
+              </a>
+            </>
+          ) : (
+            t("edit.unchanged")
+          )}
+        </p>
+      )}
+
       <section className="profile-hero" style={{ "--h": memberHue(member.memberNo) } as React.CSSProperties}>
         {canManageMembers(user.roles) ? (
           <PhotoDialog
@@ -173,11 +196,18 @@ export default async function MemberPage({
           <h1>{name}</h1>
           {second && <p className="profile-alt">{second}</p>}
         </div>
-        {canViewBooks(user.roles) && (
-          <Link href={`/reports/statement?member=${member.id}`} className="btn ghost small profile-statement">
-            <span aria-hidden="true">📄</span> {t("profile.statement")}
-          </Link>
-        )}
+        <div className="profile-actions">
+          {canEdit && (
+            <Link href={`/members/${member.id}/edit`} className="btn small profile-edit">
+              <span aria-hidden="true">✎</span> {t("edit.button")}
+            </Link>
+          )}
+          {canViewBooks(user.roles) && (
+            <Link href={`/reports/statement?member=${member.id}`} className="btn ghost small profile-statement">
+              <span aria-hidden="true">📄</span> {t("profile.statement")}
+            </Link>
+          )}
+        </div>
       </section>
 
       <dl className="profile-facts">
@@ -231,6 +261,8 @@ export default async function MemberPage({
         canEdit={canManageMembers(user.roles) && member.status === "active"}
         notice={nomineeNotice}
       />
+
+      {canManageMembers(user.roles) && <HistoryPanel history={history} locale={locale} memberId={member.id} />}
 
       {settlement && (
         <ExitPanel

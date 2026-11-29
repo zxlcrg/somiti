@@ -8,6 +8,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -65,6 +66,12 @@ export const member = pgTable(
     commLocale: localeEnum("comm_locale"),
     admissionDate: date("admission_date", { mode: "string" }).notNull(),
     status: memberStatusEnum("status").notNull().default("active"),
+    /**
+     * Bumped by the database (drizzle/0050) whenever a profile field changes;
+     * the edit form sends back the revision it showed, so two people editing
+     * at once can't silently overwrite each other.
+     */
+    revision: integer("revision").notNull().default(0),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -85,6 +92,7 @@ export const member = pgTable(
     index("member_tenant_phone").on(t.tenantId, t.phone),
     check("member_has_name", sql`${t.nameEn} IS NOT NULL OR ${t.nameBn} IS NOT NULL`),
     check("member_no_positive", sql`${t.memberNo} > 0`),
+    check("member_revision_not_negative", sql`${t.revision} >= 0`),
     check(
       "member_nid_complete",
       sql`(${t.nidCipher} IS NULL) = (${t.nidHash} IS NULL) AND (${t.nidCipher} IS NULL) = (${t.nidLast4} IS NULL)`,
@@ -208,5 +216,82 @@ export const memberPhoto = pgTable(
     check("member_photo_type", sql`${t.contentType} IN ('image/jpeg', 'image/png', 'image/webp')`),
     check("member_photo_size", sql`${t.byteSize} BETWEEN 1 AND 512000 AND ${t.byteSize} = octet_length(${t.bytes})`),
     check("member_photo_removed_together", sql`(${t.removedAt} IS NULL) = (${t.removedBy} IS NULL)`),
+  ],
+);
+
+/**
+ * One saved change to a member's profile: who, when, from which device and
+ * why. Written only by the member_record_edit trigger (drizzle/0050) when a
+ * profile column of member changes, so the history can't be skipped; the app
+ * may read it but not write it. Append-only.
+ *
+ * revision is the member's revision after the change, so the rows of one
+ * member read as an unbroken 1, 2, 3, ... sequence.
+ */
+export const memberEdit = pgTable(
+  "member_edit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id),
+    memberId: uuid("member_id").notNull(),
+    revision: integer("revision").notNull(),
+    reason: text("reason"),
+    changedBy: uuid("changed_by").notNull(),
+    device: text("device"),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("member_edit_tenant_id_id").on(t.tenantId, t.id),
+    unique("member_edit_member_revision").on(t.tenantId, t.memberId, t.revision),
+    foreignKey({
+      name: "member_edit_member_fk",
+      columns: [t.tenantId, t.memberId],
+      foreignColumns: [member.tenantId, member.id],
+    }),
+    foreignKey({
+      name: "member_edit_changed_by_fk",
+      columns: [t.tenantId, t.changedBy],
+      foreignColumns: [appUser.tenantId, appUser.id],
+    }),
+    check("member_edit_revision_positive", sql`${t.revision} > 0`),
+    check("member_edit_reason_length", sql`char_length(${t.reason}) <= 500`),
+    check("member_edit_device_length", sql`char_length(${t.device}) <= 200`),
+    index("member_edit_tenant_changed_at").on(t.tenantId, t.changedAt),
+    index("member_edit_tenant_changed_by").on(t.tenantId, t.changedBy),
+  ],
+);
+
+/**
+ * The fields one edit changed, old and new value as text (dates ISO, phone
+ * +880..., enums by code). The NID is never stored here: its values are the
+ * masked "•••• 1234" form. A NULL value means the field was empty.
+ */
+export const memberEditField = pgTable(
+  "member_edit_field",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id),
+    editId: uuid("edit_id").notNull(),
+    field: text("field").notNull(),
+    oldValue: text("old_value"),
+    newValue: text("new_value"),
+  },
+  (t) => [
+    primaryKey({ name: "member_edit_field_pk", columns: [t.tenantId, t.editId, t.field] }),
+    foreignKey({
+      name: "member_edit_field_edit_fk",
+      columns: [t.tenantId, t.editId],
+      foreignColumns: [memberEdit.tenantId, memberEdit.id],
+    }),
+    index("member_edit_field_tenant_field").on(t.tenantId, t.field),
+    check(
+      "member_edit_field_known",
+      sql`${t.field} IN ('name_en', 'name_bn', 'guardian_relation', 'guardian_name_en', 'guardian_name_bn', 'phone', 'nid', 'date_of_birth', 'address', 'comm_locale', 'branch_id')`,
+    ),
+    // A replaced NID may keep its last four digits, so its masked values may match.
+    check("member_edit_field_changed", sql`${t.field} = 'nid' OR ${t.oldValue} IS DISTINCT FROM ${t.newValue}`),
   ],
 );
