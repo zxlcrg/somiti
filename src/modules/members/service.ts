@@ -38,6 +38,7 @@ const viewColumns = {
   commLocale: member.commLocale,
   admissionDate: member.admissionDate,
   status: member.status,
+  revision: member.revision,
   createdBy: member.createdBy,
   createdAt: member.createdAt,
   // Columns qualified by hand: inside the subquery an unqualified "id" would mean the photo's own id.

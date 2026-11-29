@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toLatinDigits } from "@/lib/digits";
 import { normalizeBdPhone } from "@/lib/phone";
+import { cleanText } from "@/lib/text";
 import { normalizeNid } from "./nid";
 
 /**
@@ -8,11 +9,13 @@ import { normalizeNid } from "./nid";
  * (members.errors.*), so one schema serves both languages.
  */
 
+export { cleanText };
+
 const optionalText = (max: number) =>
   z
     .string()
-    .trim()
-    .max(max, "too_long")
+    .transform(cleanText)
+    .pipe(z.string().max(max, "too_long"))
     .optional()
     .transform((v) => (v ? v : undefined));
 

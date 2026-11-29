@@ -5,7 +5,7 @@ import { withTenant } from "../src/db/client";
 import { appUser, loanFine, otpChallenge, savingsFine, tenant, userRole, userSession } from "../src/db/schema";
 import { requestCorrection } from "../src/modules/corrections";
 import { closeDay } from "../src/modules/dayend";
-import { admitMember, approveExit, buyShares, requestExit, saveNominees, setMemberPhoto } from "../src/modules/members";
+import { admitMember, approveExit, buyShares, requestExit, saveNominees, setMemberPhoto, updateMember } from "../src/modules/members";
 import { postEntry, reverseEntry, submitVoucher } from "../src/modules/ledger";
 import { applyForLoan, approveLoan, createLoanProduct, disburseLoan, repayLoan, requestWriteOff, rescheduleLoan } from "../src/modules/loans";
 import { createProduct, deposit as depositSavings, openAccount, receiveHandover, requestWithdrawal } from "../src/modules/savings";
@@ -44,6 +44,16 @@ beforeAll(async () => {
       await saveNominees(ctx, admitted.member.id, [{ nameEn: "Seed nominee", relation: "spouse", share: "100" }], {
         userId: t.adminUserId,
       });
+      const edited = await updateMember(
+        ctx,
+        admitted.member.id,
+        {
+          nameEn: "Seed member", nameBn: "", guardianRelation: "", guardianNameEn: "", guardianNameBn: "",
+          phone: "01711111111", nid: "", dateOfBirth: "", address: "Seed address", commLocale: "", expectedRevision: 0,
+        },
+        { userId: t.adminUserId },
+      );
+      if (!edited.ok || !edited.changed) throw new Error("seed member edit");
       await setMemberPhoto(ctx, admitted.member.id, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), {
         userId: t.adminUserId,
       });

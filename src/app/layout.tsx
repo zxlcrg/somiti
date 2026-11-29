@@ -19,6 +19,7 @@ import { signOutAction } from "./sign-in/actions";
 import "./globals.css";
 import "./auth.css";
 import "./members.css";
+import "./member-edit.css";
 import "./nominees.css";
 import "./photo.css";
 import "./books.css";
