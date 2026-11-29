@@ -97,3 +97,18 @@ export {
   type WriteOffStatus,
   type WriteOffView,
 } from "./write-off";
+export {
+  getLoanProduct,
+  loanProductEditHistory,
+  MAX_PRODUCT_EDIT_REASON,
+  NAME_FIELDS,
+  PRODUCT_EDIT_FIELDS,
+  updateLoanProduct,
+  type EditLoanProductInput,
+  type EditLoanProductResult,
+  type LoanProductDetail,
+  type LoanProductEditView,
+  type ProductEditErrors,
+  type ProductEditField,
+  type ProductHistoryField,
+} from "./product-edit";

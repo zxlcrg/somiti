@@ -27,7 +27,9 @@ import {
   repayLoan,
   rescheduleLoan,
   setLoanProductActive,
+  updateLoanProduct,
   type LoanApplicationErrors,
+  type ProductEditErrors,
   type LoanDecisionError,
   type LoanProductErrors,
   type RepaymentError,
@@ -91,6 +93,79 @@ export async function createLoanProductAction(prev: LoanProductState, form: Form
   if (!result.ok) return { errors: result.errors, attempt };
   revalidatePath("/loans");
   redirect(`/loans?created=${result.id}`);
+}
+
+export interface EditProductState {
+  errors?: ProductEditErrors;
+  form?: "forbidden" | "server" | "not_found" | "stale";
+  /** What was typed, so a failed save keeps the form filled in. */
+  values?: Record<string, string>;
+  /** Bumps on every failed save, so the page can move focus to the first error. */
+  attempt?: number;
+}
+
+const EDIT_FIELDS = [
+  "nameEn",
+  "nameBn",
+  "method",
+  "chargeLabel",
+  "allocation",
+  "rate",
+  "frequency",
+  "minAmount",
+  "maxAmount",
+  "maxInstallments",
+  "fee",
+  "lateFine",
+  "rebate",
+  "guarantors",
+  "reason",
+  "revision",
+] as const;
+
+export async function updateLoanProductAction(productId: string, prev: EditProductState, form: FormData): Promise<EditProductState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const values: Record<string, string> = {};
+  for (const f of EDIT_FIELDS) values[f] = field(form, f);
+  const user = await signedIn();
+  if (!canManageLoanProducts(user.roles)) return { values, form: "forbidden", attempt };
+  const revision = Number(values.revision);
+  if (!Number.isInteger(revision) || revision < 0) return { values, form: "stale", attempt };
+  let result;
+  try {
+    const dev = await device();
+    result = await withTenant(getAppDb(), user.tenantId, (ctx) =>
+      updateLoanProduct(
+        ctx,
+        productId,
+        {
+          nameEn: values.nameEn!,
+          nameBn: values.nameBn,
+          method: values.method!,
+          chargeLabel: values.chargeLabel,
+          allocation: values.allocation,
+          rate: values.rate!,
+          frequency: values.frequency!,
+          minAmount: values.minAmount!,
+          maxAmount: values.maxAmount!,
+          maxInstallments: values.maxInstallments!,
+          fee: values.fee,
+          lateFine: values.lateFine,
+          rebate: values.rebate,
+          guarantors: values.guarantors,
+          reason: values.reason,
+          expectedRevision: revision,
+        },
+        { userId: user.userId, device: dev },
+      ),
+    );
+  } catch (err) {
+    console.error(err);
+    return { values, form: "server", attempt };
+  }
+  if (!result.ok) return { values, errors: result.errors, form: result.form, attempt };
+  revalidatePath("/loans");
+  redirect(`/loans?edited=${productId}&change=${result.changed ? "saved" : "unchanged"}#products`);
 }
 
 export async function setLoanProductActiveAction(productId: string, active: boolean): Promise<void> {

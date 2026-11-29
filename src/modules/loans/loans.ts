@@ -197,6 +197,8 @@ export async function applyForLoan(ctx: TenantTx, input: LoanApplicationInput, a
       allocation: product.allocation,
       lateFine: product.lateFine,
       settlementRebateBp: product.settlementRebateBp,
+      chargeLabel: product.chargeLabel,
+      // The database stamps the product's revision on insert (drizzle/0052).
       purpose,
       appliedBy: actor.userId,
       appliedOn: await businessDate(ctx),
@@ -448,7 +450,8 @@ function loanQuery(ctx: TenantTx) {
       code: loanProduct.code,
       productEn: loanProduct.nameEn,
       productBn: loanProduct.nameBn,
-      chargeLabel: loanProduct.chargeLabel,
+      // The word on this loan's papers, kept from when it was made.
+      chargeLabel: loan.chargeLabel,
       principal: loan.principal,
       method: loan.method,
       rateBp: loan.rateBp,

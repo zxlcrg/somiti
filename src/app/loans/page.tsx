@@ -30,12 +30,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("title") };
 }
 
-export default async function LoansPage({ searchParams }: { searchParams: Promise<{ created?: string; imported?: string; from?: string; to?: string }> }) {
+export default async function LoansPage({ searchParams }: { searchParams: Promise<{ created?: string; edited?: string; change?: string; imported?: string; from?: string; to?: string }> }) {
   const user = await requireUser();
   const t = await getTranslations("loans");
   if (!canViewLoans(user.roles)) return <p className="notice">{t("noAccess")}</p>;
   const locale = await pageLocale();
-  const { created, imported, from, to } = await searchParams;
+  const { created, edited, change, imported, from, to } = await searchParams;
   const importedCount = Number(imported) || 0;
   const { stats, products, applied, approved, recent, repaidToday, overdue, writeOffs } = await withTenant(getAppDb(), user.tenantId, async (ctx) => ({
     stats: await loanStats(ctx),
@@ -51,6 +51,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
   const num = (n: number) => formatInteger(n, locale);
   const manage = canManageLoanProducts(user.roles);
   const fresh = created ? products.find((p) => p.id === created) : undefined;
+  const editedProduct = edited ? products.find((p) => p.id === edited) : undefined;
   const mine = (l: LoanView) => l.appliedBy.id === user.userId;
   const decide = canApproveLoans(user.roles) ? applied.filter((l) => !mine(l)).length : 0;
   const pay = canDisburseLoans(user.roles) ? approved.length : 0;
@@ -121,6 +122,13 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
       {fresh && (
         <p className="celebrate" role="status">
           <span aria-hidden="true">🎉</span> {t("products.created", { code: fresh.code })}
+        </p>
+      )}
+
+      {editedProduct && (
+        <p className={change === "saved" ? "celebrate" : "notice"} role="status">
+          <span aria-hidden="true">{change === "saved" ? "✅" : "ℹ️"}</span>{" "}
+          {change === "saved" ? t("productEdit.saved", { code: editedProduct.code }) : t("productEdit.unchanged")}
         </p>
       )}
 
@@ -211,7 +219,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
-      <section className="loan-card">
+      <section className="loan-card" id="products">
         <h2>{t("products.title")}</h2>
         {products.length === 0 ? (
           <div className="empty-inline">
@@ -272,9 +280,14 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
                     {t("products.live", { count: p.liveLoans, n: num(p.liveLoans) })} · {taka(p.disbursed)}
                   </span>
                   {manage && (
-                    <form action={setLoanProductActiveAction.bind(null, p.id, !p.active)}>
-                      <button className="btn ghost small">{p.active ? t("products.switchOff") : t("products.switchOn")}</button>
-                    </form>
+                    <span className="product-actions">
+                      <Link href={`/loans/products/${p.id}/edit`} className="btn ghost small" aria-label={t("products.editLabel", { code: p.code })}>
+                        <span aria-hidden="true">✎</span> {t("products.edit")}
+                      </Link>
+                      <form action={setLoanProductActiveAction.bind(null, p.id, !p.active)}>
+                        <button className="btn ghost small">{p.active ? t("products.switchOff") : t("products.switchOn")}</button>
+                      </form>
+                    </span>
                   )}
                 </footer>
               </article>

@@ -11,7 +11,7 @@ import { accountIdsByKey, postEntry } from "@/modules/ledger";
 import { ensureOpeningEquity } from "@/modules/opening/equity";
 import { parseSheetDate } from "@/modules/opening/parse";
 import { allocate, type Allocation } from "./allocate";
-import { listLoanProducts, MAX_INSTALLMENTS, MAX_LOAN } from "./products";
+import { listLoanProducts, MAX_INSTALLMENTS, MAX_LOAN, type ChargeLabel } from "./products";
 import { buildSchedule, type LoanFrequency, type LoanMethod } from "./schedule";
 
 /*
@@ -83,7 +83,15 @@ export interface LoanImportRow {
   /** Remaining installments already past their due date on the business date. */
   overdue: number;
   nextDue: string;
-  terms: { method: LoanMethod; rateBp: number; frequency: LoanFrequency; allocation: Allocation; lateFine: bigint | null; settlementRebateBp: number };
+  terms: {
+    method: LoanMethod;
+    rateBp: number;
+    frequency: LoanFrequency;
+    allocation: Allocation;
+    lateFine: bigint | null;
+    settlementRebateBp: number;
+    chargeLabel: ChargeLabel;
+  };
 }
 
 export interface LoanImportPreview {
@@ -203,6 +211,7 @@ export async function previewLoanImport(ctx: TenantTx, csv: string): Promise<Loa
       allocation: product!.allocation as Allocation,
       lateFine: product!.lateFine,
       settlementRebateBp: product!.settlementRebateBp,
+      chargeLabel: product!.chargeLabel as ChargeLabel,
     };
     const schedule = buildSchedule({ principal: amount!, method: terms.method, rateBp: terms.rateBp, frequency: terms.frequency, installments: count }, disbursedOn!);
     const total = schedule.reduce((s, r) => s + r.principal + r.interest, 0n);
@@ -349,6 +358,7 @@ export async function importLoans(ctx: TenantTx, input: { csv: string; batchKey:
         allocation: r.terms.allocation,
         lateFine: r.terms.lateFine,
         settlementRebateBp: r.terms.settlementRebateBp,
+        chargeLabel: r.terms.chargeLabel,
         status: "disbursed",
         appliedBy: actor.userId,
         appliedOn: r.disbursedOn,

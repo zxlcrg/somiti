@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { journalEntry } from "./ledger";
 import { member } from "./members";
 import { depositChannelEnum } from "./savings";
@@ -55,6 +55,12 @@ export const loanProduct = pgTable(
     /** Members who must stand guarantor before an application is accepted; 0 for none. */
     guarantors: integer("guarantors").notNull().default(0),
     active: boolean("active").notNull().default(true),
+    /**
+     * Counts saved changes; the database bumps it (drizzle/0052). A loan
+     * records the revision it was made under, and an edit form that shows an
+     * older revision is refused instead of overwriting someone else's change.
+     */
+    revision: integer("revision").notNull().default(0),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -71,6 +77,83 @@ export const loanProduct = pgTable(
     check("loan_product_late_fine", sql`${t.lateFine} IS NULL OR ${t.lateFine} > 0`),
     check("loan_product_settlement_rebate", sql`${t.settlementRebateBp} BETWEEN 0 AND 10000`),
     check("loan_product_guarantors", sql`${t.guarantors} BETWEEN 0 AND 3`),
+    check("loan_product_revision_not_negative", sql`${t.revision} >= 0`),
+  ],
+);
+
+/** Product columns whose changes the database records, as named in loan_product_edit_field. */
+export const LOAN_PRODUCT_TRACKED = [
+  "name_en",
+  "name_bn",
+  "method",
+  "charge_label",
+  "rate_bp",
+  "frequency",
+  "min_amount",
+  "max_amount",
+  "max_installments",
+  "processing_fee_bp",
+  "allocation",
+  "late_fine",
+  "settlement_rebate_bp",
+  "guarantors",
+  "active",
+] as const;
+
+/**
+ * One saved change to a loan product, written by the database itself
+ * (drizzle/0052): who, when, from which device, and why. The app may only read it.
+ */
+export const loanProductEdit = pgTable(
+  "loan_product_edit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id),
+    productId: uuid("product_id").notNull(),
+    revision: integer("revision").notNull(),
+    reason: text("reason"),
+    changedBy: uuid("changed_by").notNull(),
+    device: text("device"),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("loan_product_edit_tenant_id_id").on(t.tenantId, t.id),
+    unique("loan_product_edit_product_revision").on(t.tenantId, t.productId, t.revision),
+    foreignKey({ name: "loan_product_edit_product_fk", columns: [t.tenantId, t.productId], foreignColumns: [loanProduct.tenantId, loanProduct.id] }),
+    foreignKey({ name: "loan_product_edit_changed_by_fk", columns: [t.tenantId, t.changedBy], foreignColumns: [appUser.tenantId, appUser.id] }),
+    check("loan_product_edit_revision_positive", sql`${t.revision} > 0`),
+    check("loan_product_edit_reason_length", sql`char_length(${t.reason}) <= 500`),
+    check("loan_product_edit_device_length", sql`char_length(${t.device}) <= 200`),
+    index("loan_product_edit_tenant_changed_at").on(t.tenantId, t.changedAt),
+  ],
+);
+
+/**
+ * The old and new value of each column one edit changed, as text: amounts in
+ * paisa, rates in basis points, enums by their stored name. Machine-readable,
+ * so later analysis can rebuild a product's terms at any date.
+ */
+export const loanProductEditField = pgTable(
+  "loan_product_edit_field",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id),
+    editId: uuid("edit_id").notNull(),
+    field: text("field").notNull(),
+    oldValue: text("old_value"),
+    newValue: text("new_value"),
+  },
+  (t) => [
+    primaryKey({ name: "loan_product_edit_field_pk", columns: [t.tenantId, t.editId, t.field] }),
+    foreignKey({ name: "loan_product_edit_field_edit_fk", columns: [t.tenantId, t.editId], foreignColumns: [loanProductEdit.tenantId, loanProductEdit.id] }),
+    check(
+      "loan_product_edit_field_known",
+      sql`${t.field} IN ('name_en', 'name_bn', 'method', 'charge_label', 'rate_bp', 'frequency', 'min_amount', 'max_amount', 'max_installments', 'processing_fee_bp', 'allocation', 'late_fine', 'settlement_rebate_bp', 'guarantors', 'active')`,
+    ),
+    check("loan_product_edit_field_changed", sql`${t.oldValue} IS DISTINCT FROM ${t.newValue}`),
   ],
 );
 
@@ -98,6 +181,13 @@ export const loan = pgTable(
     allocation: loanAllocationEnum("allocation").notNull().default("interest_first"),
     lateFine: bigint("late_fine", { mode: "bigint" }),
     settlementRebateBp: integer("settlement_rebate_bp").notNull().default(0),
+    /** The word the loan was given under ("interest" or "service charge"), kept as on its papers. */
+    chargeLabel: loanChargeLabelEnum("charge_label").notNull().default("service_charge"),
+    /**
+     * The product's revision when the member applied (or the loan was imported).
+     * Loans from before product edits existed are 0: their product had never changed.
+     */
+    productRevision: integer("product_revision").notNull().default(0),
     purpose: text("purpose"),
     status: loanStatusEnum("status").notNull().default("applied"),
     appliedBy: uuid("applied_by").notNull(),

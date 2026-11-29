@@ -3,6 +3,7 @@ import type { TenantTx } from "@/db/client";
 import { loanProduct } from "@/db/schema";
 import { toLatinDigits } from "@/lib/digits";
 import { parseTaka } from "@/lib/money";
+import { cleanText } from "@/lib/text";
 import { recordAudit } from "@/modules/audit/log";
 import { parsePercent } from "./percent";
 import type { LoanFrequency, LoanMethod } from "./schedule";
@@ -79,6 +80,8 @@ export interface LoanProductView {
   maxInstallments: number;
   processingFeeBp: number;
   active: boolean;
+  /** Saved changes so far; 0 for a product never edited. */
+  revision: number;
   /** Loans paid out and not yet closed. */
   liveLoans: number;
   /** Principal still owed on those loans. */
@@ -95,17 +98,18 @@ function amount(input: string): bigint | "required" | "invalid_amount" | "too_la
 export function checkLoanProductForm(form: LoanProductForm):
   | {
       ok: true;
-      value: Omit<LoanProductView, "id" | "active" | "liveLoans" | "disbursed">;
+      value: Omit<LoanProductView, "id" | "active" | "revision" | "liveLoans" | "disbursed">;
     }
   | { ok: false; errors: LoanProductErrors } {
   const errors: LoanProductErrors = {};
   const code = form.code.trim().toUpperCase();
   if (!code) errors.code = "required";
   else if (!/^[A-Z0-9-]{1,12}$/.test(code)) errors.code = "code_format";
-  const nameEn = form.nameEn.trim();
+  // Stored as typed but tidied (NFC, single spaces), so a re-save of the same name is no change.
+  const nameEn = cleanText(form.nameEn);
   if (!nameEn) errors.nameEn = "required";
   else if (nameEn.length > 80) errors.nameEn = "too_long";
-  const nameBn = form.nameBn?.trim() || null;
+  const nameBn = cleanText(form.nameBn ?? "") || null;
   if (nameBn && nameBn.length > 80) errors.nameBn = "too_long";
 
   const method = LOAN_METHODS.find((m) => m === form.method);
@@ -196,11 +200,19 @@ export async function setLoanProductActive(
   actor: { userId: string; device?: string },
 ): Promise<boolean> {
   const { tx, tenantId } = ctx;
-  const [row] = await tx
-    .update(loanProduct)
-    .set({ active })
-    .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)))
-    .returning({ id: loanProduct.id });
+  if (!UUID.test(productId)) return false;
+  // Who, for the database's history trigger (drizzle/0052); local to this transaction.
+  await setEditActor(ctx, actor);
+  let row: { id: string } | undefined;
+  try {
+    [row] = await tx
+      .update(loanProduct)
+      .set({ active })
+      .where(and(eq(loanProduct.tenantId, tenantId), eq(loanProduct.id, productId)))
+      .returning({ id: loanProduct.id });
+  } finally {
+    await clearEditActor(ctx);
+  }
   if (!row) return false;
   await recordAudit(ctx, {
     actorUserId: actor.userId,
@@ -211,6 +223,22 @@ export async function setLoanProductActive(
     device: actor.device,
   });
   return true;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Names who is changing a product (and why) for the history trigger, for this transaction only. */
+export async function setEditActor({ tx }: TenantTx, actor: { userId: string; device?: string }, reason = ""): Promise<void> {
+  if (!UUID.test(actor.userId)) throw new Error("a loan product change needs the signed-in user's id");
+  await tx.execute(sql`select set_config('app.user_id', ${actor.userId}, true),
+                              set_config('app.edit_reason', ${reason}, true),
+                              set_config('app.device', ${actor.device ?? ""}, true)`);
+}
+
+export async function clearEditActor({ tx }: TenantTx): Promise<void> {
+  await tx.execute(sql`select set_config('app.user_id', '', true),
+                              set_config('app.edit_reason', '', true),
+                              set_config('app.device', '', true)`);
 }
 
 export async function listLoanProducts({ tx, tenantId }: TenantTx, opts: { activeOnly?: boolean } = {}): Promise<LoanProductView[]> {
@@ -233,6 +261,7 @@ export async function listLoanProducts({ tx, tenantId }: TenantTx, opts: { activ
       maxInstallments: loanProduct.maxInstallments,
       processingFeeBp: loanProduct.processingFeeBp,
       active: loanProduct.active,
+      revision: loanProduct.revision,
       liveLoans: sql<number>`(select count(*)::int from loan l where l.tenant_id = loan_product.tenant_id and l.product_id = loan_product.id and l.status = 'disbursed')`,
       disbursed: sql<string>`(select coalesce(sum(l.principal - (select coalesce(sum(p.principal), 0) from loan_repayment p where p.tenant_id = l.tenant_id and p.loan_id = l.id and not exists (select 1 from journal_entry r0 where r0.tenant_id = p.tenant_id and r0.reverses_id = p.journal_entry_id))), 0)
          from loan l where l.tenant_id = loan_product.tenant_id and l.product_id = loan_product.id and l.status = 'disbursed')`.mapWith(
