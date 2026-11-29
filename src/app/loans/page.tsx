@@ -131,7 +131,7 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
           {change === "unchanged"
             ? t("productEdit.unchanged")
             : t(change === "renamed" ? "productEdit.renamed" : "productEdit.saved", { name: primaryName(editedProduct, locale), code: editedProduct.code })}{" "}
-          <a href={`#product-${editedProduct.id}`}>{t("productEdit.seeProduct")}</a>
+          <a href={`#product-${editedProduct.id}`} className="flash-link">{t("productEdit.seeProduct")}</a>
         </p>
       )}
 

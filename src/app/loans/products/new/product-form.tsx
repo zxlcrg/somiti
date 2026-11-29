@@ -464,7 +464,7 @@ export function LoanProductForm({ edit }: { edit?: ProductEditProps } = {}) {
                 <p className="muted small-note">{t(`methodHint.${v.method as "flat"}`)}</p>
               </>
             ) : (
-              <p className="muted">{t("productForm.exampleEmpty")}</p>
+              <p className="muted">{min !== null && max !== null && min > max ? t("productForm.exampleFixLimits") : t("productForm.exampleEmpty")}</p>
             )}
           </div>
 

@@ -2323,3 +2323,9 @@ a.g-who:hover strong {
     display: none;
   }
 }
+
+.flash-link {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}

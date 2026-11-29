@@ -1651,7 +1651,8 @@
       "rebateHint": "Share of the {charge} on installments not yet due that is let off when a member pays the loan off early. Leave empty for none.",
       "guarantors": "Guarantors needed",
       "noGuarantors": "None",
-      "guarantorsHint": "Members who must stand guarantor before an application is accepted. A guarantor can't leave the somiti while the loan runs."
+      "guarantorsHint": "Members who must stand guarantor before an application is accepted. A guarantor can't leave the somiti while the loan runs.",
+      "exampleFixLimits": "Make the largest loan at least the smallest to see the example."
     },
     "productErrors": {
       "required": "Fill this in.",
