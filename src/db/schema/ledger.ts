@@ -36,6 +36,7 @@ export const entrySourceEnum = pgEnum("entry_source", [
   "savings_withdrawal",
   "collector_handover",
   "member_exit",
+  "death_settlement",
   "day_close",
   "loan_disbursement",
   "loan_repayment",

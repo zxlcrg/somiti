@@ -5,7 +5,7 @@ import type { Locale } from "@/i18n/config";
 import { formatDate, formatInteger, formatTaka } from "@/lib/format";
 import type { ShareHolding } from "@/modules/members";
 
-const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱" } as const;
+const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱", transfer: "🔁" } as const;
 
 export async function SharesPanel({
   holding,

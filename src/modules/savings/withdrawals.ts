@@ -184,7 +184,8 @@ export async function approveWithdrawal(ctx: TenantTx, d: Decision): Promise<Dec
   const view = await getAccount(ctx, w.accountId);
   if (w.amount > (await available(ctx, w.accountId, view!.balance, w.id))) return { ok: false, error: "over_balance" };
 
-  const creditKey = ACCOUNT_FOR[w.paymentMethod];
+  // A withdrawal request is never a transfer (CHECK savings_withdrawal_payment_not_transfer).
+  const creditKey = ACCOUNT_FOR[w.paymentMethod as DepositMethod];
   const accounts = await accountIdsByKey(ctx, ["member_savings", creditKey] as const);
   const posted = await postEntry(ctx, {
     branchId: account.branchId,
@@ -348,6 +349,7 @@ export async function listWithdrawals(
     .limit(filter.limit ?? 50);
   return rows.map(({ requestedById, requestedEn, requestedBn, decidedById, decidedEn, decidedBn, entryNo, ...r }) => ({
     ...r,
+    paymentMethod: r.paymentMethod as DepositMethod,
     requestedBy: { id: requestedById, nameEn: requestedEn, nameBn: requestedBn },
     decidedBy: decidedById ? { id: decidedById, nameEn: decidedEn, nameBn: decidedBn } : null,
     entryNo: entryNo === null ? null : BigInt(entryNo),

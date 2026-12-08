@@ -223,7 +223,8 @@ export async function approveExit(ctx: TenantTx, d: ExitDecision): Promise<ExitD
     .from(member)
     .where(and(eq(member.tenantId, tenantId), eq(member.id, e.memberId)));
   const settlement = await exitSettlement(ctx, e.memberId);
-  const payKey = ACCOUNT_FOR[e.paymentMethod];
+  // An exit is never a transfer (CHECK member_exit_payment_not_transfer).
+  const payKey = ACCOUNT_FOR[e.paymentMethod as PaymentMethod];
   const accounts = await accountIdsByKey(ctx, ["share_capital", "member_savings", payKey] as const);
   const ref = e.paymentRef ? `, ref ${e.paymentRef}` : "";
   const entryNos: bigint[] = [];
@@ -430,7 +431,7 @@ export async function memberExits({ tx, tenantId }: TenantTx, memberId: string):
     id: r.id,
     memberId: r.memberId,
     reason: r.reason,
-    paymentMethod: r.paymentMethod,
+    paymentMethod: r.paymentMethod as PaymentMethod,
     paymentRef: r.paymentRef,
     status: r.status,
     createdAt: r.createdAt,

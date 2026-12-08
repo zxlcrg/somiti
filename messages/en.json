@@ -258,7 +258,8 @@
         "disburse": "Loan to pay out",
         "voucher": "Voucher",
         "withdrawal": "Savings withdrawal",
-        "exit": "Member exit"
+        "exit": "Member exit",
+        "death": "Death settlement"
       }
     },
     "collect": {
@@ -515,7 +516,8 @@
       "methods": {
         "cash": "Cash",
         "bank": "Bank",
-        "mobile_wallet": "bKash / Nagad"
+        "mobile_wallet": "bKash / Nagad",
+        "transfer": "Moved within the books (death settlement)"
       },
       "accounts": {
         "cash": "Cash in hand",
@@ -1154,7 +1156,8 @@
     "methods": {
       "cash": "Cash",
       "bank": "Bank",
-      "mobile_wallet": "bKash / Nagad"
+      "mobile_wallet": "bKash / Nagad",
+      "transfer": "Moved within the books (death settlement)"
     },
     "accounts": {
       "cash": "Cash in hand",
@@ -1803,7 +1806,8 @@
       "method": {
         "cash": "Cash",
         "bank": "Bank",
-        "mobile_wallet": "bKash / Nagad"
+        "mobile_wallet": "bKash / Nagad",
+        "transfer": "Recovered from the estate"
       },
       "ref": {
         "bank": "Cheque or transfer number",
@@ -2484,7 +2488,11 @@
         "loan_opening": "Running loan brought forward · loan {no}",
         "loan_disbursement": "Loan paid out · loan {no}",
         "loan_repayment": "Loan repayment · loan {no}",
-        "loan_write_off": "Loan written off · loan {no}"
+        "loan_write_off": "Loan written off · loan {no}",
+        "savings_estate": "Savings moved to the estate on death · account {no}",
+        "share_estate": "Shares moved to the estate on death · {ref, plural, one {# share} other {# shares}}",
+        "loan_estate": "Loan recovered from the estate · loan {no}",
+        "death_payout": "Paid to nominee / heir {no}"
       },
       "detail": {
         "principal": "principal {amount}",

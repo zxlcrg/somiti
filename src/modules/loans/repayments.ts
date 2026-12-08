@@ -69,7 +69,8 @@ export interface RepaymentView {
   rebate: bigint;
   settlement: boolean;
   channel: RepaymentChannel;
-  paymentMethod: LoanPaymentMethod;
+  /** "transfer": recovered from a deceased member's estate, no cash moved. */
+  paymentMethod: LoanPaymentMethod | "transfer";
   paymentRef: string | null;
   entryNo: bigint;
   businessDate: string;
@@ -300,6 +301,6 @@ export async function repaymentsOn(ctx: TenantTx): Promise<{ count: number; amou
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int`, amount: sql<string>`coalesce(sum(${loanRepayment.amount}), 0)` })
     .from(loanRepayment)
-    .where(and(eq(loanRepayment.tenantId, tenantId), eq(loanRepayment.businessDate, day!.d), sql`not exists (select 1 from journal_entry r0 where r0.tenant_id = ${loanRepayment.tenantId} and r0.reverses_id = ${loanRepayment.journalEntryId})`));
+    .where(and(eq(loanRepayment.tenantId, tenantId), eq(loanRepayment.businessDate, day!.d), sql`${loanRepayment.paymentMethod}::text <> 'transfer'`, sql`not exists (select 1 from journal_entry r0 where r0.tenant_id = ${loanRepayment.tenantId} and r0.reverses_id = ${loanRepayment.journalEntryId})`));
   return { count: row?.count ?? 0, amount: BigInt(row?.amount ?? 0) };
 }

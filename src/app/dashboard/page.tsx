@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("dashboard") };
 }
 
-const KIND_ICON: Record<ApprovalKind, string> = { loan: "📝", disburse: "💵", voucher: "🧾", withdrawal: "💸", exit: "🚪" };
+const KIND_ICON: Record<ApprovalKind, string> = { loan: "📝", disburse: "💵", voucher: "🧾", withdrawal: "💸", exit: "🚪", death: "🕊️" };
 
 /** Morning, afternoon or evening in Dhaka. */
 function partOfDay(now = new Date()): "morning" | "afternoon" | "evening" {

@@ -35,7 +35,8 @@ export interface ShareTxnView {
   price: bigint;
   amount: bigint;
   /** NULL only for opening holdings, where no money changed hands. */
-  paymentMethod: PaymentMethod | null;
+  /** "transfer" only on a death settlement's refund (no cash moved). */
+  paymentMethod: PaymentMethod | "transfer" | null;
   paymentRef: string | null;
   businessDate: string;
   createdAt: Date;

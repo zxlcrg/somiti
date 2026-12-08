@@ -10,3 +10,4 @@ export * from "./messages";
 export * from "./loans";
 export * from "./exits";
 export * from "./corrections";
+export * from "./deaths";

@@ -115,7 +115,8 @@ export async function collectionSheet(ctx: TenantTx): Promise<CollectionSheet> {
            (select (i.principal + i.interest)::text from loan_installment i
              where i.tenant_id = l.tenant_id and i.loan_id = l.id order by i.schedule_no desc, i.seq limit 1) as installment,
            (select coalesce(sum(r.amount + r.fine), 0) from loan_repayment r
-             where r.tenant_id = l.tenant_id and r.loan_id = l.id and r.business_date = ${today}::date and ${notReversed("r")})::text as paid_today
+             where r.tenant_id = l.tenant_id and r.loan_id = l.id and r.business_date = ${today}::date
+               and r.payment_method::text <> 'transfer' and ${notReversed("r")})::text as paid_today
       from open_inst o
       join loan l on l.tenant_id = ${tenantId} and l.id = o.loan_id and l.status = 'disbursed'
       join loan_product lp on lp.tenant_id = l.tenant_id and lp.id = l.product_id
@@ -133,7 +134,8 @@ export async function collectionSheet(ctx: TenantTx): Promise<CollectionSheet> {
       from loan_repayment r
       join loan l on l.tenant_id = r.tenant_id and l.id = r.loan_id
       join loan_product lp on lp.tenant_id = l.tenant_id and lp.id = l.product_id
-     where r.tenant_id = ${tenantId} and r.business_date = ${today}::date and ${notReversed("r")}
+     where r.tenant_id = ${tenantId} and r.business_date = ${today}::date
+       and r.payment_method::text <> 'transfer' and ${notReversed("r")}
      group by l.id, l.loan_no, lp.code, l.member_id`);
 
   const savingsPaid = await tx.execute<{

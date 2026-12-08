@@ -26,7 +26,14 @@ export const MAX_VOUCHER_LINES = 50;
  * and the cash collectors hold. They change only through their own pages, so
  * a voucher can't move the books away from the member records behind them.
  */
-export const MEMBER_LEDGER_KEYS = ["member_savings", "share_capital", "loans_receivable", "cash_with_collector"] as const;
+export const MEMBER_LEDGER_KEYS = [
+  "member_savings",
+  "share_capital",
+  "loans_receivable",
+  "cash_with_collector",
+  // Owed to a deceased member's nominees; only a death settlement moves it.
+  "deceased_payable",
+] as const;
 const isMemberLedger = (key: string | null) => key !== null && (MEMBER_LEDGER_KEYS as readonly string[]).includes(key);
 
 const MAKERS = new Set(["admin", "president", "secretary", "cashier"]);

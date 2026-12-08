@@ -10,4 +10,4 @@ export const STATUS_ICON: Record<LoanStatus, string> = {
   written_off: "🗂️",
 };
 
-export const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱" } as const;
+export const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱", transfer: "🔁" } as const;

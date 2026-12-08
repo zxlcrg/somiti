@@ -29,6 +29,7 @@ export const DEFAULT_CHART: readonly ChartAccount[] = [
   { code: "2100", nameEn: "Member savings", nameBn: "সদস্য সঞ্চয়", type: "liability", parent: "2000", systemKey: "member_savings" },
   { code: "2200", nameEn: "Dividend payable", nameBn: "প্রদেয় লভ্যাংশ", type: "liability", parent: "2000", systemKey: "dividend_payable" },
   { code: "2300", nameEn: "Advance received", nameBn: "অগ্রিম প্রাপ্তি", type: "liability", parent: "2000", systemKey: "advance_received" },
+  { code: "2400", nameEn: "Payable to deceased members' nominees", nameBn: "মৃত সদস্যের নমিনিদের প্রদেয়", type: "liability", parent: "2000", systemKey: "deceased_payable" },
 
   { code: "3000", nameEn: "Equity", nameBn: "মূলধন", type: "equity", header: true },
   { code: "3100", nameEn: "Share capital", nameBn: "শেয়ার মূলধন", type: "equity", parent: "3000", systemKey: "share_capital" },

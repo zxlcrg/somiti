@@ -96,11 +96,11 @@ export async function dashboardOverview(ctx: TenantTx): Promise<DashboardOvervie
       (select count(*)::int from savings_transaction t where t.tenant_id = ${tenantId} and t.kind = 'deposit'
           and t.business_date = ${today}::date and ${notReversed("t")})
         + (select count(*)::int from loan_repayment p where p.tenant_id = ${tenantId}
-          and p.business_date = ${today}::date and ${notReversed("p")}) as today_count,
+          and p.business_date = ${today}::date and p.payment_method::text <> 'transfer' and ${notReversed("p")}) as today_count,
       ((select coalesce(sum(t.amount), 0) from savings_transaction t where t.tenant_id = ${tenantId} and t.kind = 'deposit'
           and t.business_date = ${today}::date and ${notReversed("t")})
         + (select coalesce(sum(p.amount + p.fine), 0) from loan_repayment p where p.tenant_id = ${tenantId}
-          and p.business_date = ${today}::date and ${notReversed("p")}))::text as today_amount`);
+          and p.business_date = ${today}::date and p.payment_method::text <> 'transfer' and ${notReversed("p")}))::text as today_amount`);
   const c = counts.rows[0]!;
 
   const months = await tx.execute<{ month: string; savings: string; repayments: string; disbursed: string }>(sql`
@@ -110,7 +110,7 @@ export async function dashboardOverview(ctx: TenantTx): Promise<DashboardOvervie
           and ${notReversed("t")})::text as savings,
       (select coalesce(sum(p.amount + p.fine), 0) from loan_repayment p
         where p.tenant_id = ${tenantId} and p.business_date >= m and p.business_date < m + interval '1 month'
-          and ${notReversed("p")})::text as repayments,
+          and p.payment_method::text <> 'transfer' and ${notReversed("p")})::text as repayments,
       (select coalesce(sum(l.principal), 0) from loan l
         where l.tenant_id = ${tenantId} and l.imported_on is null and l.disbursed_on >= m and l.disbursed_on < m + interval '1 month')::text as disbursed
     from generate_series(date_trunc('month', ${today}::date) - interval '5 months', date_trunc('month', ${today}::date), interval '1 month') m
@@ -263,7 +263,7 @@ export async function toCollect(ctx: TenantTx, limit = 8): Promise<{ rows: Colle
 
 // ---------- Approvals ----------
 
-export type ApprovalKind = "loan" | "disburse" | "voucher" | "withdrawal" | "exit";
+export type ApprovalKind = "loan" | "disburse" | "voucher" | "withdrawal" | "exit" | "death";
 
 export interface ApprovalItem {
   kind: ApprovalKind;
@@ -314,9 +314,15 @@ export async function approvalsFor(
        where w.tenant_id = ${tenantId} and w.status = 'pending' and w.requested_by <> ${userId}`);
   if (can.exits)
     parts.push(sql`
-      select 'exit', x.member_id, m.name_en, m.name_bn, m.member_no, coalesce(x.share_refund, 0) + coalesce(x.savings_payout, 0), x.created_at, x.requested_by
+      select 'exit' as kind, x.member_id as id, m.name_en, m.name_bn, m.member_no, coalesce(x.share_refund, 0) + coalesce(x.savings_payout, 0) as amount, x.created_at as at, x.requested_by as by_id
         from member_exit x join member m on m.tenant_id = x.tenant_id and m.id = x.member_id
        where x.tenant_id = ${tenantId} and x.status = 'pending' and x.requested_by <> ${userId}`);
+  // A death settlement is decided by the same officers as an exit. Its amount is worked out at approval.
+  if (can.exits)
+    parts.push(sql`
+      select 'death' as kind, d.member_id as id, m.name_en, m.name_bn, m.member_no, 0 as amount, d.created_at as at, d.requested_by as by_id
+        from death_settlement d join member m on m.tenant_id = d.tenant_id and m.id = d.member_id
+       where d.tenant_id = ${tenantId} and d.status = 'pending' and d.requested_by <> ${userId}`);
   if (!parts.length) return { items: [], total: 0 };
 
   const res = await tx.execute<{
@@ -343,6 +349,7 @@ export async function approvalsFor(
     voucher: (id) => `/vouchers/${id}`,
     withdrawal: () => `/savings/withdrawals`,
     exit: (id) => `/members/${id}/exit`,
+    death: (id) => `/members/${id}#death-title`,
   };
   return {
     total: res.rows[0]?.total ?? 0,
