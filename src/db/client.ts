@@ -16,7 +16,11 @@ export interface TenantTx {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createDb(connectionString: string): { db: Db; pool: pg.Pool } {
-  const pool = new pg.Pool({ connectionString });
+  // Give up on an unreachable database after 5 s instead of hanging the request.
+  const pool = new pg.Pool({ connectionString, connectionTimeoutMillis: 5000 });
+  // An idle connection dropped by the server (a database restart, say) must
+  // not crash the app: log it, and the pool opens a fresh one when needed.
+  pool.on("error", (err) => console.error("[db] idle connection lost:", err.message));
   return { db: drizzle(pool, { schema }), pool };
 }
 

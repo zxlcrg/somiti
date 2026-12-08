@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { auditLog } from "../src/db/schema";
-import { readSession } from "../src/modules/auth";
+import { lockedSignInUserIds, MAX_WRONG_CODES_PER_DAY, readSession } from "../src/modules/auth";
 import {
   addStaff,
   canManageSettings,
@@ -9,6 +9,7 @@ import {
   listStaff,
   setStaffActive,
   updateSomitiSettings,
+  unlockSignIn,
   updateStaff,
 } from "../src/modules/tenancy";
 import { toBanglaDigits } from "../src/lib/digits";
@@ -141,5 +142,57 @@ describe("staff", () => {
     expect(await readSession(app.db, cookie)).toBeNull();
     await t.run((ctx) => setStaffActive(ctx, added.userId, true, actor(t)));
     expect(await readSession(app.db, cookie)).not.toBeNull();
+  });
+
+  it("signs a person out everywhere when their phone changes or they lose a role, but not for a name fix", async () => {
+    const t = await newTenant();
+    const added = await t.run((ctx) =>
+      addStaff(ctx, { nameEn: "Cashier", phone: "01611444555", roles: ["cashier", "field_collector"] }, actor(t)),
+    );
+    if (!added.ok) throw new Error("add failed");
+    const open = async (token: string) => {
+      await t.run(({ tx, tenantId }) =>
+        tx.execute(
+          sql`insert into user_session (tenant_id, user_id, token_hash, expires_at) values (${tenantId}, ${added.userId}, encode(sha256(${token}::bytea), 'hex'), now() + interval '1 day')`,
+        ),
+      );
+      return `${t.tenantId}.${token}`;
+    };
+
+    const a = await open("a".repeat(43));
+    await t.run((ctx) => updateStaff(ctx, added.userId, { nameEn: "Cashier Two", phone: "01611444555", roles: ["cashier", "field_collector"] }, actor(t)));
+    expect(await readSession(app.db, a)).not.toBeNull();
+
+    await t.run((ctx) => updateStaff(ctx, added.userId, { nameEn: "Cashier Two", phone: "01611444556", roles: ["cashier", "field_collector"] }, actor(t)));
+    expect(await readSession(app.db, a)).toBeNull();
+
+    const b = await open("b".repeat(43));
+    await t.run((ctx) => updateStaff(ctx, added.userId, { nameEn: "Cashier Two", phone: "01611444556", roles: ["cashier"] }, actor(t)));
+    expect(await readSession(app.db, b)).toBeNull();
+  });
+
+  it("shows who is locked out of sign-in and lets the admin unlock them, with an audit entry", async () => {
+    const t = await newTenant();
+    const added = await t.run((ctx) => addStaff(ctx, { nameEn: "Collector", phone: "01611777888", roles: ["field_collector"] }, actor(t)));
+    if (!added.ok) throw new Error("add failed");
+    await t.run(({ tx, tenantId }) =>
+      tx.execute(
+        sql`insert into otp_challenge (tenant_id, user_id, code_hash, attempts, expires_at)
+            values (${tenantId}, ${added.userId}, 'x', ${MAX_WRONG_CODES_PER_DAY}, now() + interval '5 minutes')`,
+      ),
+    );
+    expect((await t.run(lockedSignInUserIds)).has(added.userId)).toBe(true);
+
+    expect(await t.run((ctx) => unlockSignIn(ctx, added.userId, actor(t)))).toMatchObject({ ok: true, changed: true });
+    expect((await t.run(lockedSignInUserIds)).has(added.userId)).toBe(false);
+    const [codes] = await t.run(({ tx }) =>
+      tx.execute<{ open: number }>(sql`select count(*)::int as open from otp_challenge where user_id = ${added.userId} and consumed_at is null`),
+    ).then((r) => r.rows);
+    expect(codes!.open).toBe(0);
+    const audit = await t.run(({ tx }) =>
+      tx.select().from(auditLog).where(sql`${auditLog.action} = 'settings.staff.unlock_sign_in' and ${auditLog.entityId} = ${added.userId}`),
+    );
+    expect(audit).toHaveLength(1);
+    expect(await t.run((ctx) => unlockSignIn(ctx, added.userId, actor(t)))).toMatchObject({ ok: true, changed: false });
   });
 });

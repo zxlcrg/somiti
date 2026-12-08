@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { TenantTx } from "@/db/client";
-import { appUser, branch, tenant, userRole } from "@/db/schema";
+import { appUser, branch, otpChallenge, tenant, userRole, userSession } from "@/db/schema";
 import { isLocale, type Locale } from "@/i18n/config";
 import { parseTaka } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
@@ -268,13 +268,62 @@ export async function updateStaff(
       .where(and(eq(userRole.tenantId, tenantId), eq(userRole.userId, userId), inArray(userRole.role, removed)));
   }
   if (added.length) await tx.insert(userRole).values(added.map((role) => ({ tenantId, userId, role })));
+  // A new phone or fewer roles signs the person out everywhere, so a session
+  // opened with the old number or the old powers can't carry on.
+  const signOut = before.phone !== phone || removed.length > 0;
+  if (signOut) {
+    await tx
+      .update(userSession)
+      .set({ revokedAt: sql`now()` })
+      .where(and(eq(userSession.tenantId, tenantId), eq(userSession.userId, userId), isNull(userSession.revokedAt)));
+  }
   await recordAudit(ctx, {
     actorUserId: actor.userId,
     action: "settings.staff.update",
     entityType: "app_user",
     entityId: userId,
     before: { nameEn: before.nameEn, nameBn: before.nameBn, phone: before.phone, roles: before.roles },
-    after: { nameEn, nameBn, phone, roles },
+    after: { nameEn, nameBn, phone, roles, ...(signOut ? { sessionsEnded: true } : {}) },
+    device: actor.device,
+  });
+  return { ok: true, userId, changed: true };
+}
+
+/**
+ * Lifts the 24-hour sign-in lock that follows too many wrong codes, for
+ * when it really was the person mistyping. Their codes from the last day are
+ * cleared and spent, so they ask for a fresh one. The audit log keeps how
+ * many wrong tries there were.
+ */
+export async function unlockSignIn(
+  ctx: TenantTx,
+  userId: string,
+  actor: { userId: string; device?: string },
+): Promise<StaffResult> {
+  const { tx, tenantId } = ctx;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return { ok: false, errors: { form: "not_found" } };
+  const [person] = await tx.select({ id: appUser.id }).from(appUser).where(and(eq(appUser.tenantId, tenantId), eq(appUser.id, userId)));
+  if (!person) return { ok: false, errors: { form: "not_found" } };
+  const recent = and(
+    eq(otpChallenge.tenantId, tenantId),
+    eq(otpChallenge.userId, userId),
+    sql`${otpChallenge.createdAt} > now() - interval '24 hours'`,
+  );
+  const [row] = await tx
+    .select({ wrong: sql<number>`coalesce(sum(${otpChallenge.attempts}), 0)::int` })
+    .from(otpChallenge)
+    .where(recent);
+  if (!row?.wrong) return { ok: true, userId, changed: false };
+  await tx
+    .update(otpChallenge)
+    .set({ attempts: 0, consumedAt: sql`coalesce(${otpChallenge.consumedAt}, now())` })
+    .where(recent);
+  await recordAudit(ctx, {
+    actorUserId: actor.userId,
+    action: "settings.staff.unlock_sign_in",
+    entityType: "app_user",
+    entityId: userId,
+    before: { wrongCodesLast24h: row.wrong },
     device: actor.device,
   });
   return { ok: true, userId, changed: true };

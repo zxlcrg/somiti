@@ -5,6 +5,7 @@ export {
   getSomitiSettings,
   listStaff,
   setStaffActive,
+  unlockSignIn,
   STAFF_ROLES,
   updateSomitiSettings,
   updateStaff,

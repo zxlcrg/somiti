@@ -50,7 +50,26 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - name: Compose file is valid
-        run: docker compose config --quiet
+      - name: Compose files are valid
+        run: |
+          docker compose config --quiet
+          cd deploy
+          DOMAIN=example.org ACME_EMAIL=a@example.org POSTGRES_PASSWORD=x OWNER_DB_PASSWORD=x APP_DB_PASSWORD=x \
+            AUTH_SECRET=x MEMBER_DATA_KEY=x RESTIC_PASSWORD=x \
+            docker compose -f compose.prod.yml config --quiet
+      - name: Deploy scripts parse
+        run: for f in deploy/scripts/*.sh deploy/backup/*.sh deploy/postgres/*.sh; do bash -n "$f"; done
+      - name: Caddy config is valid
+        run: docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=example.org -e ACME_EMAIL=a@example.org caddy:2.11 caddy validate --config /etc/caddy/Caddyfile
+      - name: Secret generator makes a usable .env
+        run: |
+          cd deploy && ./scripts/gen-secrets.sh example.org a@example.org > /dev/null
+          test "$(stat -c %a .env)" = 600
+          key=$(grep ^MEMBER_DATA_KEY= .env | cut -d= -f2)
+          test "$(printf %s "$key" | tr '_-' '/+' | base64 -d 2>/dev/null | wc -c)" = 32 || test "$(node -e "console.log(Buffer.from(process.argv[1],'base64url').length)" "$key")" = 32
+          if ./scripts/gen-secrets.sh example.org a@example.org 2>/dev/null; then echo "overwrote .env"; exit 1; fi
+          rm .env
+      - name: Backup image builds
+        run: docker build -t somiti-backup deploy/backup
       - name: App image builds
         run: docker build --target app -t somiti-app .

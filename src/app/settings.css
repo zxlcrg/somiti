@@ -605,3 +605,26 @@
     padding-right: 1rem;
   }
 }
+
+/* Sign-in locked after too many wrong codes: amber, so it reads as "needs a look", not "broken". */
+.staff-locked {
+  margin: 0.5rem 0 0;
+  padding: 0.45rem 0.7rem;
+  border-radius: 10px;
+  background: #fff7e6;
+  border: 1px solid #f5c66b;
+  color: #7a4b00;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.unlock-btn {
+  background: #f5b33c;
+  border-color: #f5b33c;
+  color: #3d2600;
+  font-weight: 600;
+}
+.unlock-btn:hover:not(:disabled) {
+  background: #eda21a;
+  border-color: #eda21a;
+}

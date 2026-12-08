@@ -6,6 +6,7 @@ import { toBanglaDigits } from "@/lib/digits";
 import { formatDate, formatMonth } from "@/lib/format";
 import { toTakaDecimal } from "@/lib/money";
 import { formatBdPhone } from "@/lib/phone";
+import { lockedSignInUserIds } from "@/modules/auth";
 import { canManageSettings, getSomitiSettings, listStaff, STAFF_ROLES } from "@/modules/tenancy";
 import { requireUser } from "../auth";
 import { pageLocale } from "../books";
@@ -33,9 +34,10 @@ export default async function SettingsPage() {
   if (!canManageSettings(user.roles)) return <p className="notice">{t("noAccess")}</p>;
   const locale: Locale = await pageLocale();
 
-  const { somiti, staff } = await withTenant(getAppDb(), user.tenantId, async (ctx) => ({
+  const { somiti, staff, locked } = await withTenant(getAppDb(), user.tenantId, async (ctx) => ({
     somiti: await getSomitiSettings(ctx),
     staff: await listStaff(ctx),
+    locked: await lockedSignInUserIds(ctx),
   }));
   const fy = fiscalYear(somiti.businessDate, somiti.fiscalYearStartMonth);
   const digits = (s: string) => (locale === "bn" ? toBanglaDigits(s) : s);
@@ -47,6 +49,7 @@ export default async function SettingsPage() {
     phoneLabel: digits(formatBdPhone(s.phone)),
     localPhone: formatBdPhone(s.phone),
     isActive: s.isActive,
+    signInLocked: locked.has(s.id),
     roles: s.roles,
     since: formatDate(s.createdAt.toISOString().slice(0, 10), locale),
   }));
