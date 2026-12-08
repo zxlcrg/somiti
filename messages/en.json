@@ -746,7 +746,7 @@
       },
       "notices": {
         "requested": "Sent for approval. Another officer will check and approve it.",
-        "approved": "Approved. A voucher is written for each person. Hand each one the amount on their voucher and take their signature on it.",
+        "approved": "Approved. A voucher is written for each person. Cash: hand over the amount and take a signature. bKash / Nagad or bank: send it to the number or account shown.",
         "rejected": "The request was rejected. Nothing was paid.",
         "cancelled": "Your request was withdrawn. Nothing was paid."
       },
@@ -887,7 +887,7 @@
       },
       "confirmTitle": "Check once more before paying",
       "confirmBody": "Approving records these payments in the books. It can't be undone here.",
-      "confirmApprove": "Yes, approve and pay",
+      "confirmApprove": "Yes, approve and write the vouchers",
       "back": "Go back"
     }
   },

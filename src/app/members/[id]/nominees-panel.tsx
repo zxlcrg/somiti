@@ -36,7 +36,7 @@ export async function NomineesPanel({
       <header className="nominees-head">
         <div>
           <h2 id="nominees-title">{t("title")}</h2>
-          <p className="muted">{deceased ? t("subtitleDeceased", { name: memberName }) : t("subtitle", { name: memberName })}</p>
+          <p className="muted">{deceased && nominees.length ? t("subtitleDeceased", { name: memberName }) : t("subtitle", { name: memberName })}</p>
         </div>
         {canEdit && nominees.length > 0 && (
           <Link href={editHref} className="btn ghost small">

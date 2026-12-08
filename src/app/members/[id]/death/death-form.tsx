@@ -538,7 +538,7 @@ export function DeathForm({
                       <div className={`field${err("share") ? " has-error" : ""}`}>
                         <label htmlFor={id("share")}>{t("payees.share")}</label>
                         <div className="pct-input">
-                          <input id={id("share")} value={h.share} inputMode="decimal" placeholder={digits("0")} onChange={(ev) => setHeir(h.key, { share: ev.target.value })} {...invalid(id("share"), err("share"))} />
+                          <input id={id("share")} value={h.share} inputMode="decimal" onFocus={(ev) => ev.target.select()} placeholder={digits("0")} onChange={(ev) => setHeir(h.key, { share: ev.target.value })} {...invalid(id("share"), err("share"))} />
                           <span>%</span>
                         </div>
                         {err("share") && <small className="field-error" id={`${id("share")}-err`}>{err("share")}</small>}
