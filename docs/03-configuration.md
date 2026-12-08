@@ -5,7 +5,7 @@
 | ফাইল | কোথায় ব্যবহার | কীভাবে বানাবেন |
 | --- | --- | --- |
 | `.env` (প্রজেক্টের মূল ফোল্ডারে) | নিজের কম্পিউটারে ডেভেলপমেন্ট | `cp .env.example .env` |
-| `deploy/.env` | আসল সার্ভারে (PR #38 মার্জ হওয়ার পর) | `deploy/scripts/gen-secrets.sh` চালিয়ে ([গাইড ৬](06-deployment.md)) |
+| `deploy/.env` | আসল সার্ভারে (PR #38 মার্জ হওয়ার পর) | `deploy` ফোল্ডারে `./scripts/gen-secrets.sh <ঠিকানা> <ইমেইল>` চালিয়ে, তারপর কয়েকটি মান হাতে বসিয়ে (রানবুকের ধাপ ২) |
 
 > ⚠️ কোনো `.env` ফাইল কখনো Git-এ কমিট করবেন না, চ্যাটে বা ইমেইলে পাঠাবেন না। `.gitignore` এগুলো আটকে রাখে, তবুও সাবধান থাকুন।
 
@@ -48,7 +48,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 ## সার্ভারের `deploy/.env` (PR #38)
 
-এতে উপরের সবগুলোর সাথে আরও আছে: ডোমেইন (`DOMAIN`), HTTPS সার্টিফিকেটের ইমেইল (`ACME_EMAIL`), তিনটি ডাটাবেস পাসওয়ার্ড, ব্যাকআপের ঠিকানা ও চাবি (`RESTIC_*`, `BACKUP_*`), ব্যাকআপের সময় আর ফোনে অ্যালার্টের ঠিকানা (`ALERT_NTFY_URL`, `HEALTHCHECK_PING_URL`)। সব কটির ব্যাখ্যা `deploy/.env.example` ফাইলে আর `deploy/RUNBOOK.bn.md`-এর ধাপ ২-এ আছে। এগুলো হাতে লিখতে হয় না, `gen-secrets.sh` বানিয়ে দেয়।
+এতে উপরের সবগুলোর সাথে আরও আছে: ডোমেইন (`DOMAIN`), HTTPS সার্টিফিকেটের ইমেইল (`ACME_EMAIL`), তিনটি ডাটাবেস পাসওয়ার্ড, ব্যাকআপের ঠিকানা ও চাবি (`RESTIC_*`, `BACKUP_*`), ব্যাকআপের সময় আর ফোনে অ্যালার্টের ঠিকানা (`ALERT_NTFY_URL`, `HEALTHCHECK_PING_URL`)। সব কটির ব্যাখ্যা `deploy/.env.example` ফাইলে আর `deploy/RUNBOOK.bn.md`-এর ধাপ ২-এ আছে।
+
+- **`gen-secrets.sh` নিজে বানায়:** `DOMAIN`, `ACME_EMAIL` (আপনার দেওয়া), তিনটি ডাটাবেস পাসওয়ার্ড, `AUTH_SECRET`, `MEMBER_DATA_KEY`, `RESTIC_PASSWORD`, `ALERT_NTFY_URL`।
+- **হাতে বসাতে হয়:** `RESTIC_REPOSITORY`, `BACKUP_S3_KEY_ID`, `BACKUP_S3_SECRET` (Cloudflare R2 থেকে, রানবুক ২.১) আর `HEALTHCHECK_PING_URL` (রানবুক ২.৩)। এগুলো না বসালে অফ-সাইট ব্যাকআপ হবে না।
+- পুরো `deploy/.env`-এর একটি কপি পাসওয়ার্ড ম্যানেজারে রাখুন (রানবুক ২.৪); সার্ভার নষ্ট হলে নতুন সার্ভারে এটাই লাগবে।
 
 ## অ্যাপের ভেতরের সেটিংস
 

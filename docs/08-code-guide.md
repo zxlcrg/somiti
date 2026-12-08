@@ -81,5 +81,7 @@ somiti/
 ## আরও পড়ুন
 
 - মূল `README.md`: প্রতিটি ফিচারের নিয়ম ও কোথায় কোড।
-- Claude Docs-এর "Somiti Architecture Review": পুরো নকশা ও ভবিষ্যৎ পরিকল্পনা।
+- "Somiti Architecture Review" (Claude Docs-এ; লিংক leon-এর কাছে): পুরো নকশা ও ভবিষ্যৎ পরিকল্পনা।
 - `src/modules/ledger/default-chart.ts`: হিসাবের তালিকা (chart of accounts), বাংলা নামসহ।
+
+সূচিতে ফিরুন: [docs/README.md](README.md)

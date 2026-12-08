@@ -3,7 +3,7 @@
 কিছু না চললে এখানে এরর মেসেজের কোনো শব্দ দিয়ে খুঁজুন (Ctrl+F)। সার্ভারের সমস্যার জন্য `deploy/RUNBOOK.bn.md`-এর প্রতিটি ধাপের "ব্যর্থ হলে কী দেখবেন" অংশও দেখুন।
 
 **প্রথমে এই তিনটা দেখুন, বেশিরভাগ সমস্যা এখানেই:**
-1. Docker Desktop খোলা আর "Engine running" কি না।
+1. Docker চালু কি না: Windows/Mac-এ Docker Desktop খোলা আর "Engine running"; সবখানে `docker ps` এরর ছাড়া চলে।
 2. `docker compose ps` চালালে `db` লাইনে `(healthy)` আছে কি না।
 3. `git pull`-এর পর `pnpm install` আর `pnpm db:migrate` চালানো হয়েছে কি না।
 
@@ -55,13 +55,13 @@ Docker Desktop চালু নেই। খুলুন, "Engine running" ন�
    wsl --install
    bcdedit /set hypervisorlaunchtype auto
    ```
-2. কম্পিউটার **Restart** দিন (Shut down করে চালু নয়, কারণ Windows-এর fast startup-এ সেটিং কাজ করে না)।
+2. Shut down না করে কম্পিউটার **Restart** করুন (Windows-এর fast startup-এর কারণে Shut down করে চালু করলে সেটিং কাজ করে না)।
 3. তবুও না হলে BIOS/UEFI-তে Virtualization (Intel VT-x বা AMD-V/SVM) চালু করতে হবে। কম্পিউটারের মডেল অনুযায়ী আলাদা; চালুর সময় F2/Del চেপে BIOS-এ ঢুকে খুঁজুন।
 
 ### "port is already allocated" / "Ports are not available" / "address already in use" (5432)
 কম্পিউটারে আলাদা PostgreSQL আগে থেকে চলছে। যেকোনো একটি:
 - **সহজ:** সেটা বন্ধ করুন। Windows: `Win+R` → `services.msc` → `postgresql-x64-...` → Stop, আর Startup type "Manual" করুন। Linux: `sudo systemctl stop postgresql && sudo systemctl disable postgresql`। Mac (Homebrew): `brew services stop postgresql`।
-- **অথবা পোর্ট বদলান:** `docker-compose.yml`-এ `"5432:5432"`-কে `"5433:5432"` করুন, `.env`-এর দুটি URL-এ `5432`-কে `5433` করুন, আর টেস্টের জন্য `TEST_PG_PORT=5433` সেট করুন। (`docker-compose.yml`-এর এই বদল কমিট করবেন না।)
+- **অথবা পোর্ট বদলান:** `docker-compose.yml`-এ `"5432:5432"`-কে `"5433:5432"` করুন, `.env`-এর দুটি URL-এ `5432`-কে `5433` করুন, আর টেস্ট চালান এভাবে: Linux/Mac-এ `TEST_PG_PORT=5433 pnpm test`, Windows PowerShell-এ `$env:TEST_PG_PORT="5433"; pnpm test`। (`docker-compose.yml`-এর এই বদল কমিট করবেন না।)
 
 ### "service "db" has no container to start"
 `docker compose down` চালানোর পর কন্টেইনার মুছে গেছে (ডাটা কিন্তু আছে)। `start`-এর বদলে চালান:
@@ -104,7 +104,7 @@ Docker Hub থেকে কিছুক্ষণে অনেকবার না
 ## লগইন
 
 ### লগইন কোড কোথায়?
-`pnpm dev` চলা টার্মিনালে `[sms] to +8801...: Your Somiti sign-in code is ......` লাইনে। ব্রাউজারের Console-এও (F12 → Console)। পুরো অ্যাপ Docker-এ চালালে: `docker compose logs -f app`।
+`pnpm dev` চলা টার্মিনালে `[sms] to +8801...: Your Somiti sign-in code is ......` লাইনে (বাংলায় থাকলে "আপনার সমিতি লগইন কোড ...")। ব্রাউজারের Console-এও (F12 → Console)। পুরো অ্যাপ Docker-এ চালালে: `docker compose logs -f app`।
 
 ### "Send code" চাপলাম, কিন্তু টার্মিনালে কোনো কোড এলো না
 - **নম্বরটি ওই সমিতিতে নিবন্ধিত নয়।** নিরাপত্তার জন্য স্ক্রিন সবসময় "কোড পাঠানো হয়েছে" বলে, নম্বর থাকুক বা না থাকুক। ডেমোতে `01700-000000`, `01700-000001`, `01700-000002` ব্যবহার করুন।
@@ -112,7 +112,7 @@ Docker Hub থেকে কিছুক্ষণে অনেকবার না
   ```sh
   docker compose exec -T db psql -U postgres -d somiti -c "DELETE FROM otp_challenge;"
   ```
-  (সার্ভারে এটা কখনো চালাবেন না; সার্ভারের নিয়ম রানবুকের ধাপ ৯-এ।)
+  (সার্ভারে এটা কখনো চালাবেন না। PR #38-এর পর আরও একটি নিয়ম আছে: একজনের ২৪ ঘণ্টায় ১০ বার ভুল কোড দিলে ২৪ ঘণ্টা লক; খোলার নিয়ম রানবুকের ধাপ ৯-এ।)
 
 ### "We couldn't find a somiti with that code" / "এই কোডের কোনো সমিতি পাওয়া যায়নি"
 এই কম্পিউটারের ডাটাবেসে সমিতি নেই। `pnpm db:seed` চালান (সমিতি কোড `demo`)।

@@ -28,7 +28,7 @@ docker compose exec db psql -U postgres -d somiti
 
 ## মাইগ্রেশন
 
-টেবিলের গঠন বদলানোর প্রতিটি ধাপ `drizzle/` ফোল্ডারে একটি নম্বরওয়ালা SQL ফাইল (`0001_...` থেকে এখন `0054_...` পর্যন্ত)। কোনগুলো চালানো হয়ে গেছে, ডাটাবেস তা `drizzle.__drizzle_migrations` টেবিলে মনে রাখে।
+টেবিলের গঠন বদলানোর প্রতিটি ধাপ `drizzle/` ফোল্ডারে একটি নম্বরওয়ালা SQL ফাইল (`0000_...` থেকে এখন `0054_...` পর্যন্ত)। কোনগুলো চালানো হয়ে গেছে, ডাটাবেস তা `drizzle.__drizzle_migrations` টেবিলে মনে রাখে।
 
 **চালানো** (নতুন কোড আনার পর সবসময়):
 ```sh
@@ -77,13 +77,16 @@ pnpm db:seed
 
 ## নিজের কম্পিউটারের ডাটার ব্যাকআপ
 
-বড় কোনো আপডেটের আগে বা অন্য কম্পিউটারে ডাটা নিতে। প্রজেক্ট ফোল্ডারে চালান (Windows PowerShell, Linux, Mac সবখানে একই):
+বড় কোনো আপডেটের আগে বা অন্য কম্পিউটারে ডাটা নিতে। ডাটাবেস চালু থাকতে হবে (`docker compose ps`-এ `(healthy)`)। প্রজেক্ট ফোল্ডারে চালান (Windows PowerShell, Linux, Mac সবখানে একই):
 
 ```sh
 docker compose exec -T db pg_dump -U postgres -d somiti -Fc -f /tmp/somiti.dump
-docker compose cp db:/tmp/somiti.dump ./somiti-backup.dump
+docker compose cp db:/tmp/somiti.dump ../somiti-backup.dump
+docker compose exec -T db rm /tmp/somiti.dump
 ```
-প্রজেক্ট ফোল্ডারে `somiti-backup.dump` ফাইল তৈরি হবে। এটা অন্য কোথাও (যেমন `D:\backups\`) কপি করে নাম বদলে তারিখ দিয়ে রাখুন (যেমন `somiti-2026-12-08.dump`)।
+ব্যাকআপ ফাইল `somiti-backup.dump` তৈরি হয় প্রজেক্ট ফোল্ডারের **বাইরে**, এক ধাপ ওপরে (Windows-এ `D:\somiti` হলে `D:\somiti-backup.dump`)। এটা কোনো নিরাপদ জায়গায় সরিয়ে নাম বদলে তারিখ দিন (যেমন `somiti-2026-12-08.dump`)।
+
+> ⚠️ ব্যাকআপে সদস্যদের তথ্য থাকে। ফাইলটা প্রজেক্ট ফোল্ডারের ভেতরে রাখবেন না, Git-এ কমিট করবেন না, কাউকে পাঠাবেন না। (ভুল করে ভেতরে রাখলেও `.gitignore` `*.dump` ফাইল আটকায়।)
 
 > Windows-এ `pg_dump ... > backup.sql` এভাবে PowerShell-এর `>` দিয়ে ফাইলে লিখবেন না: পুরনো PowerShell ফাইলটা অন্য এনকোডিংয়ে (UTF-16) লেখে, তখন রিস্টোর ভেঙে যায়। উপরের পদ্ধতিতে ফাইলটা কন্টেইনারের ভেতরে লেখা হয়, তাই এই সমস্যা নেই।
 
@@ -91,24 +94,43 @@ docker compose cp db:/tmp/somiti.dump ./somiti-backup.dump
 
 > ⚠️ এতে **এখনকার ডাটাবেস পুরো মুছে** ব্যাকআপের অবস্থা বসে। দরকার হলে আগে এখনকারটারও ব্যাকআপ নিন।
 
-ব্যাকআপ ফাইলটা প্রজেক্ট ফোল্ডারে `somiti-backup.dump` নামে রেখে, `pnpm dev` বন্ধ করে (Ctrl+C):
+1. `pnpm dev` বন্ধ করুন (Ctrl+C)।
+2. ডাটাবেস চালু করুন আর `(healthy)` আসা পর্যন্ত অপেক্ষা করুন:
+   ```sh
+   docker compose up -d db
+   docker compose ps
+   ```
+3. ব্যাকআপ ফাইলটা প্রজেক্ট ফোল্ডারের এক ধাপ ওপরে `somiti-backup.dump` নামে রাখুন (Windows-এ `D:\somiti-backup.dump`), তারপর প্রজেক্ট ফোল্ডারে:
+   ```sh
+   docker compose cp ../somiti-backup.dump db:/tmp/restore.dump
+   docker compose exec -T db psql -U postgres -c "DROP DATABASE somiti WITH (FORCE);" -c "CREATE DATABASE somiti OWNER somiti_owner;"
+   docker compose exec -T db pg_restore -U postgres -d somiti --no-owner --role=somiti_owner --exit-on-error --single-transaction /tmp/restore.dump
+   docker compose exec -T db rm /tmp/restore.dump
+   pnpm db:migrate
+   ```
+   `pg_restore` কোনো এরর দেখালে রিস্টোর পুরো বাতিল হয় (অর্ধেক হয় না); এররটা কপি করে ডেভেলপারকে দেখান। শেষ লাইনটা পুরনো ব্যাকআপে নতুন মাইগ্রেশনগুলো বসায়।
+4. **ঠিক আছে কি না দেখুন:**
+   ```sh
+   docker compose exec -T db psql -U postgres -d somiti -c "SELECT (SELECT count(*) FROM tenant) AS somitis, (SELECT count(*) FROM member) AS members, (SELECT count(*) FROM journal_entry) AS entries;"
+   ```
+   সমিতি, সদস্য আর এন্ট্রির সংখ্যা ব্যাকআপের সময়ের মতো হওয়া উচিত (ডেমো ডাটায় ১, ৬, ১৭)। তারপর `pnpm dev` চালিয়ে আগের মতো লগইন করুন।
 
-```sh
-docker compose cp ./somiti-backup.dump db:/tmp/restore.dump
-docker compose exec -T db psql -U postgres -c "DROP DATABASE somiti WITH (FORCE);" -c "CREATE DATABASE somiti OWNER somiti_owner;"
-docker compose exec -T db pg_restore -U postgres -d somiti --no-owner --role=somiti_owner /tmp/restore.dump
-pnpm db:migrate
-```
-শেষ লাইনটা দরকার যদি ব্যাকআপটা পুরনো কোডের সময়ের হয়; নতুন মাইগ্রেশনগুলো বসিয়ে দেয়। তারপর `pnpm dev` চালিয়ে আগের মতো লগইন করুন।
+**অন্য কম্পিউটারে ডাটা নেওয়া:** নতুন কম্পিউটারে [গাইড ২](02-local-setup.md)-এর ৩.৫ পর্যন্ত করুন (ডাটাবেস চালু ও মাইগ্রেশন), তারপর উপরের রিস্টোর। `pnpm db:seed` চালাবেন না। দুই কম্পিউটারে `.env`-এর `MEMBER_DATA_KEY` একই হতে হবে, না হলে NID পড়া যাবে না।
 
-**অন্য কম্পিউটারে ডাটা নেওয়া:** নতুন কম্পিউটারে [গাইড ২](02-local-setup.md)-এর ৩.৪ পর্যন্ত করুন (ডাটাবেস চালু), তারপর উপরের রিস্টোর। `pnpm db:seed` চালাবেন না। দুই কম্পিউটারে `.env`-এর `MEMBER_DATA_KEY` একই হতে হবে, না হলে NID পড়া যাবে না।
+পুরো ডাটাবেস একসাথেই ফেরত আসে; একটি সমিতি আলাদা করে ফেরানোর ব্যবস্থা নেই।
+
+## PostgreSQL-এর বড় ভার্সন বদলানো (যেমন 16 থেকে 17)
+
+শুধু `docker-compose.yml`-এ image-এর নম্বর বদলালে ডাটাবেস চালু হবে না, কারণ ডাটা ফাইলের ফরম্যাট আলাদা। নিয়ম: আগে ব্যাকআপ, তারপর নতুন ভার্সনে খালি ডাটাবেস (`docker compose down -v`, image বদল, `up -d db`), তারপর রিস্টোর। সার্ভারে এটা করার আগে ডেভেলপারের সাথে পরিকল্পনা করুন।
 
 ## হাতে ডাটা ঠিক করার নিয়ম
 
 খুব দরকার হলে (যেমন সদস্যের তথ্য সরাসরি ঠিক করা), ট্রানজেকশনের শুরুতে কোন সমিতি, কে আর কেন করছে তা বলতে হয়। `app.user_id` না দিলে ডাটাবেস আটকে দেয় (এরর `SM022`), আর `app.tenant_id` না দিলে ইতিহাস লেখা যায় না ("violates row-level security policy")। id দুটো বের করতে:
 ```sql
 SELECT t.id AS tenant_id, u.id AS user_id, u.name_en
-FROM tenant t JOIN app_user u ON u.tenant_id = t.id
+FROM tenant t
+JOIN app_user u ON u.tenant_id = t.id
+JOIN user_role r ON r.user_id = u.id AND r.role = 'admin'
 WHERE t.slug = 'demo';
 ```
 তারপর:
