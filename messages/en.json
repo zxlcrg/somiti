@@ -156,9 +156,9 @@
       "invalid_phone": "That doesn't look like a Bangladeshi mobile number. Use 11 digits starting with 01.",
       "unknown_somiti": "We couldn't find a somiti with that code.",
       "too_many": "Too many codes requested. Please wait an hour and try again.",
-      "invalid_code": "That code isn't right.",
+      "invalid_code": "That code isn't right. Check the 6-digit code in the SMS and type it again.",
       "expired": "That code has expired. Ask for a new one.",
-      "locked": "Too many wrong tries. Ask for a new code. If none arrives, try again in a few hours.",
+      "locked": "Too many wrong codes. Ask for a new code. If no code arrives, try again after 24 hours or ask your somiti's admin to unlock your sign-in.",
       "server": "Something went wrong on our side. Please try again."
     }
   },
@@ -2297,7 +2297,10 @@
       "added": "{name} can now sign in.",
       "updated": "{name} updated.",
       "deactivated": "{name} can no longer sign in.",
-      "reactivated": "{name} can sign in again."
+      "reactivated": "{name} can sign in again.",
+      "lockedNote": "Sign-in locked for 24 hours after too many wrong codes. If it was them mistyping, unlock it.",
+      "unlock": "Unlock sign-in",
+      "unlocked": "{name} can sign in again with a new code."
     },
     "roleInfo": {
       "admin": "Set up the somiti, staff, products and settings. Doesn't handle money.",

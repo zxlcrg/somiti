@@ -8,6 +8,7 @@ import {
   addStaff,
   canManageSettings,
   setStaffActive,
+  unlockSignIn,
   updateSomitiSettings,
   updateStaff,
   type SomitiErrors,
@@ -27,7 +28,7 @@ export interface SomitiState {
 export interface StaffState {
   errors?: Omit<StaffErrors, "form"> & { form?: StaffErrors["form"] | FormProblem };
   /** What happened, for the toast: who and how. */
-  done?: { kind: "added" | "updated" | "deactivated" | "reactivated"; userId: string };
+  done?: { kind: "added" | "updated" | "deactivated" | "reactivated" | "unlocked"; userId: string };
   attempt?: number;
 }
 
@@ -94,6 +95,22 @@ export async function setStaffActiveAction(prev: StaffState, form: FormData): Pr
     return { done: { kind: active ? "reactivated" : "deactivated", userId: id }, attempt };
   } catch (e) {
     console.error("setStaffActiveAction", e);
+    return { errors: { form: "server" }, attempt };
+  }
+}
+
+export async function unlockSignInAction(prev: StaffState, form: FormData): Promise<StaffState> {
+  const { user, device, allowed } = await admin();
+  const attempt = (prev.attempt ?? 0) + 1;
+  if (!allowed) return { errors: { form: "forbidden" }, attempt };
+  const id = text(form, "id");
+  try {
+    const r = await withTenant(getAppDb(), user.tenantId, (ctx) => unlockSignIn(ctx, id, { userId: user.userId, device }));
+    if (!r.ok) return { errors: r.errors, attempt };
+    revalidatePath("/settings");
+    return { done: { kind: "unlocked", userId: id }, attempt };
+  } catch (e) {
+    console.error("unlockSignInAction", e);
     return { errors: { form: "server" }, attempt };
   }
 }

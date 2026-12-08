@@ -32,8 +32,9 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-const url = process.env.DATABASE_OWNER_URL ?? process.env.DATABASE_URL;
-if (!url) fail("DATABASE_OWNER_URL is not set");
+// The owner role: creating a somiti writes rows the app role may not.
+const url = process.env.DATABASE_OWNER_URL;
+if (!url) fail("DATABASE_OWNER_URL is not set (run this in the migrate container, see the runbook)");
 
 const slug = values.slug?.trim().toLowerCase() ?? "";
 if (!/^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/.test(slug)) {
@@ -44,7 +45,8 @@ const phone = normalizeBdPhone(values["admin-phone"] ?? "");
 if (!phone) fail("--admin-phone must be a Bangladeshi mobile number, e.g. 01712345678");
 if (!values["admin-name-en"] && !values["admin-name-bn"]) fail("give --admin-name-en or --admin-name-bn");
 const startDate = values["start-date"] ?? todayInDhaka();
-if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(Date.parse(startDate))) {
+const realDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d;
+if (!realDate(startDate)) {
   fail("--start-date must look like 2027-01-01");
 }
 const locale = values.locale ?? "bn";

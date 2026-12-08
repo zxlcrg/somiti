@@ -8,6 +8,8 @@ cd "$(dirname "$0")/.."
 [ ! -e .env ] || { echo "deploy/.env already exists; not touching it." >&2; exit 1; }
 DOMAIN="${1:-}"; EMAIL="${2:-}"
 [ -n "$DOMAIN" ] && [ -n "$EMAIL" ] || { echo "usage: $0 <domain> <email>" >&2; exit 2; }
+[[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "domain should look like app.example.com" >&2; exit 2; }
+[[ "$EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || { echo "email should look like you@example.com" >&2; exit 2; }
 
 rand() { openssl rand -base64 48 | tr -d '/+=\n' | cut -c1-"${1:-40}"; }
 key32() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n'; }
@@ -26,5 +28,10 @@ sed \
   .env.example > .env
 chmod 600 .env
 echo "Wrote deploy/.env (only you can read it)."
-echo "Now copy MEMBER_DATA_KEY and RESTIC_PASSWORD into a password manager and on paper,"
-echo "and fill in RESTIC_REPOSITORY / BACKUP_S3_* for the off-site copy."
+echo
+echo "Copy these two into a password manager AND onto paper (with the check code):"
+for k in MEMBER_DATA_KEY RESTIC_PASSWORD; do
+  v=$(grep "^$k=" .env | cut -d= -f2-)
+  echo "  $k=$v   (check code: $(printf %s "$v" | sha256sum | cut -c1-8))"
+done
+echo "Then fill in RESTIC_REPOSITORY and BACKUP_S3_* for the off-site copy (see the runbook)."

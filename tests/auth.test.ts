@@ -182,7 +182,7 @@ describe("sign-in with an SMS code", () => {
     });
   });
 
-  it("answers a wrong code the same way for a registered and an unknown number", async () => {
+  it("answers a first wrong code the same way for a registered and an unknown number", async () => {
     const s = await newSomiti();
     const box = smsOutbox();
     await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
@@ -213,6 +213,22 @@ describe("sign-in with an SMS code", () => {
     await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
     expect(box.sent).toHaveLength(1);
     expect(await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: box.lastCode() })).toMatchObject({ ok: true });
+  });
+
+  it("locks after two codes' worth of wrong tries, end to end", async () => {
+    const s = await newSomiti();
+    const box = smsOutbox();
+    for (let round = 0; round < MAX_WRONG_CODES_PER_DAY / MAX_CODE_ATTEMPTS; round++) {
+      // Step past the one-minute resend wait.
+      await asOwner(s.tenantId, sql`update otp_challenge set created_at = created_at - interval '2 minutes'`);
+      await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
+      const wrong = box.lastCode() === "000000" ? "111111" : "000000";
+      for (let i = 0; i < MAX_CODE_ATTEMPTS; i++) await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: wrong });
+    }
+    const sentBefore = box.sent.length;
+    await asOwner(s.tenantId, sql`update otp_challenge set created_at = created_at - interval '2 minutes'`);
+    await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
+    expect(box.sent).toHaveLength(sentBefore);
   });
 
   it("refuses even the right code once the daily limit is reached", async () => {

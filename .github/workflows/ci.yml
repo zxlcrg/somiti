@@ -59,6 +59,16 @@ jobs:
             docker compose -f compose.prod.yml config --quiet
       - name: Deploy scripts parse
         run: for f in deploy/scripts/*.sh deploy/backup/*.sh deploy/postgres/*.sh; do bash -n "$f"; done
+      - name: Caddy config is valid
+        run: docker run --rm -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" -e DOMAIN=example.org -e ACME_EMAIL=a@example.org caddy:2.11 caddy validate --config /etc/caddy/Caddyfile
+      - name: Secret generator makes a usable .env
+        run: |
+          cd deploy && ./scripts/gen-secrets.sh example.org a@example.org > /dev/null
+          test "$(stat -c %a .env)" = 600
+          key=$(grep ^MEMBER_DATA_KEY= .env | cut -d= -f2)
+          test "$(printf %s "$key" | tr '_-' '/+' | base64 -d 2>/dev/null | wc -c)" = 32 || test "$(node -e "console.log(Buffer.from(process.argv[1],'base64url').length)" "$key")" = 32
+          ! ./scripts/gen-secrets.sh example.org a@example.org 2>/dev/null
+          rm .env
       - name: Backup image builds
         run: docker build -t somiti-backup deploy/backup
       - name: App image builds

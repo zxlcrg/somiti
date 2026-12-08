@@ -18,16 +18,19 @@ export async function sendAlert(key: string, title: string, body: string): Promi
   const now = Date.now();
   const last = lastSent.get(key);
   if (last !== undefined && now - last < REPEAT_MINUTES * 60_000) return;
+  // Claimed before sending so parallel failures send one alert, released if the send fails.
   lastSent.set(key, now);
   if (lastSent.size > 500) lastSent.clear();
   try {
-    await fetch(url, {
+    const res = await fetch(url, {
       method: "POST",
       body: body.slice(0, 1000),
       headers: { Title: title.slice(0, 120), Priority: "high", Tags: "warning" },
       signal: AbortSignal.timeout(5000),
     });
+    if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
   } catch (err) {
+    lastSent.delete(key);
     console.error("[alert] could not send:", err instanceof Error ? err.message : err);
   }
 }

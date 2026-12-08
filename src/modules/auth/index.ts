@@ -5,6 +5,7 @@ export {
   MAX_WRONG_CODES_PER_DAY,
   RESEND_COOLDOWN_SECONDS,
   SESSION_TTL_DAYS,
+  lockedSignInUserIds,
   readSession,
   requestSignInCode,
   revokeSession,

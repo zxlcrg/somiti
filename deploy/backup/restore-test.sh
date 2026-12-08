@@ -1,25 +1,38 @@
 #!/bin/bash
 # Proves the latest backup can be restored, without touching the live data:
 # restores it into a scratch database, checks it, compares it with the live
-# database, then drops the scratch copy. Run it monthly (see the runbook).
+# database, then drops the scratch copy. Runs by itself every Sunday at 04:00;
+# also run it by hand after any change to the backup setup.
 #   restore-test.sh [--from local|offsite]
-set -euo pipefail
-FROM="${2:-local}"
-[ "${1:-}" = "--from" ] || FROM=local
+set -Eeuo pipefail
+FROM=local
+[ "${1:-}" = "--from" ] && FROM="${2:-local}"
 TEST_DB=somiti_restore_test
-fail() { echo "[restore-test] FAILED: $*" >&2; exit 1; }
+case "$FROM" in local) REPO=/backups/local ;; offsite) REPO="${RESTIC_REPOSITORY:?RESTIC_REPOSITORY is not set}" ;; *) echo "--from must be local or offsite" >&2; exit 2 ;; esac
 
-psql -d postgres -c "drop database if exists $TEST_DB with (force)" > /dev/null
-restore.sh --from "$FROM" --into "$TEST_DB"
-trap 'psql -d postgres -c "drop database if exists '"$TEST_DB"' with (force)" > /dev/null' EXIT
-
+alert() {
+  [ -n "${ALERT_NTFY_URL:-}" ] || return 0
+  curl -fsS -m 10 -o /dev/null -H "Title: Somiti: restore test failed" -H "Priority: high" -H "Tags: rotating_light" -d "$1" "$ALERT_NTFY_URL" || true
+}
+fail() { echo "[restore-test] FAILED: $*" >&2; alert "Restore test (${FROM}) failed: $*"; exit 1; }
+# Always leave no scratch database behind, and alert on any unexpected error.
+on_exit() {
+  local rc=$?
+  psql -d postgres -qc "drop database if exists $TEST_DB with (force)" > /dev/null 2>&1 || true
+  if [ $rc -ne 0 ] && [ -z "${FAILED_REPORTED:-}" ]; then alert "Restore test (${FROM}) stopped with an error. Check: docker compose logs backup"; fi
+}
+trap on_exit EXIT
 q() { psql -d "$1" -tAc "$2"; }
 
-# 1. How old is the backup? More than 26 hours means a night was missed.
-last=$(restic -r /backups/local snapshots --host somiti --latest 1 --json 2>/dev/null | grep -o '"time":"[^"]*"' | tail -1 | cut -d'"' -f4)
-age_h=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 3600 )) || age_h="?"
-echo "[restore-test] latest backup is ${age_h} hours old"
-if [ "$age_h" != "?" ] && [ "$age_h" -gt 26 ]; then echo "[restore-test] WARNING: no backup in the last 26 hours; check: docker compose logs backup"; fi
+psql -d postgres -qc "drop database if exists $TEST_DB with (force)" > /dev/null
+restore.sh --from "$FROM" --into "$TEST_DB"
+FAILED_REPORTED=1  # from here on, fail() sends its own message
+
+# 1. How old is the backup in the repository tested? Over 26 hours means a night was missed.
+last=$(restic -r "$REPO" snapshots --host somiti --latest 1 --json | grep -o '"time":"[^"]*"' | sort | tail -1 | cut -d'"' -f4)
+age_h=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 3600 ))
+echo "[restore-test] latest backup in ${FROM} is ${age_h} hours old"
+[ "$age_h" -le 26 ] || fail "the newest ${FROM} backup is ${age_h} hours old (should be under 26)"
 
 # 2. Same tables and migrations as the live database.
 live_tables=$(q somiti "select count(*) from pg_tables where schemaname='public'")

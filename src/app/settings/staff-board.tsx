@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { initial, primaryName, secondaryName } from "@/lib/names";
 import type { StaffRole } from "@/modules/tenancy";
-import { saveStaffAction, setStaffActiveAction, type StaffState } from "./actions";
+import { saveStaffAction, setStaffActiveAction, unlockSignInAction, type StaffState } from "./actions";
 
 export interface StaffCard {
   id: string;
@@ -17,6 +17,8 @@ export interface StaffCard {
   /** "01712-345678", for the edit form. */
   localPhone: string;
   isActive: boolean;
+  /** Too many wrong sign-in codes in the last 24 hours. */
+  signInLocked: boolean;
   roles: StaffRole[];
   since: string;
 }
@@ -32,8 +34,10 @@ export function StaffBoard({ staff, me, roles }: { staff: StaffCard[]; me: strin
   const [editing, setEditing] = useState<StaffCard | "new" | null>(null);
   const [opened, setOpened] = useState(0);
   const [toggle, toggleAction, toggling] = useActionState<StaffState, FormData>(setStaffActiveAction, {});
+  const [unlock, unlockAction, unlocking] = useActionState<StaffState, FormData>(unlockSignInAction, {});
   const [toast, setToast] = useState<string | null>(null);
   const [seenToggle, setSeenToggle] = useState(toggle);
+  const [seenUnlock, setSeenUnlock] = useState(unlock);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const nameOf = (id: string) => {
@@ -43,6 +47,10 @@ export function StaffBoard({ staff, me, roles }: { staff: StaffCard[]; me: strin
   if (seenToggle !== toggle) {
     setSeenToggle(toggle);
     if (toggle.done) setToast(t(`staff.${toggle.done.kind}`, { name: nameOf(toggle.done.userId) }));
+  }
+  if (seenUnlock !== unlock) {
+    setSeenUnlock(unlock);
+    if (unlock.done) setToast(t("staff.unlocked", { name: nameOf(unlock.done.userId) }));
   }
 
   useEffect(() => {
@@ -110,6 +118,11 @@ export function StaffBoard({ staff, me, roles }: { staff: StaffCard[]; me: strin
                   {s.isActive ? t("staff.active") : t("staff.inactive")}
                 </span>
               </div>
+              {s.signInLocked && (
+                <p className="staff-locked" role="status">
+                  <span aria-hidden="true">🔒</span> {t("staff.lockedNote")}
+                </p>
+              )}
               <ul className="role-chips" aria-label={t("staff.roles")}>
                 {s.roles.map((r) => (
                   <li key={r} className={`role-chip role-${r}`} title={t(`roleInfo.${r}`)}>
@@ -121,6 +134,22 @@ export function StaffBoard({ staff, me, roles }: { staff: StaffCard[]; me: strin
                 <button type="button" className="btn ghost small" onClick={() => open(s)}>
                   ✎ {t("staff.edit")}
                 </button>
+                {s.signInLocked && (
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      const data = new FormData(ev.currentTarget);
+                      setBusyId(s.id);
+                      startTransition(() => unlockAction(data));
+                    }}
+                  >
+                    <input type="hidden" name="id" value={s.id} />
+                    <button className="btn small unlock-btn" disabled={unlocking}>
+                      {unlocking && busyId === s.id && <span className="spinner" aria-hidden="true" />}
+                      🔓 {t("staff.unlock")}
+                    </button>
+                  </form>
+                )}
                 {!isMe && (
                   <form
                     onSubmit={(ev) => {

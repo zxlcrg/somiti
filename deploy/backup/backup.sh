@@ -1,22 +1,28 @@
 #!/bin/bash
-# One backup run:
-#   1. pg_dump the somiti database (custom format) and the roles list.
+# One backup run.   backup.sh [tag]
+#   tag: nightly (default, from the scheduler), daytime (every 2 hours in
+#   office hours), pre-deploy (deploy.sh), pre-restore (restore.sh), or
+#   manual (by hand, e.g. before and after an import).
+#
+#   1. pg_dump the somiti database and the roles list.
 #   2. Store both, encrypted by restic (RESTIC_PASSWORD), in a repository on
 #      this server (/backups/local) and, if RESTIC_REPOSITORY is set, off-site.
-#   3. Keep 14 daily, 8 weekly, 24 monthly and 10 yearly copies.
-#   4. Ping HEALTHCHECK_PING_URL on success (or /fail on failure), so a
-#      missed or broken backup sends an alert.
+#   3. Thin out the copies on this server only (see keep_policy). The server
+#      never deletes anything off-site, so a break-in here can't wipe the
+#      off-site copies (protect them further with a bucket lock, see runbook).
+#   4. Ping HEALTHCHECK_PING_URL; any failure pings /fail and alerts ntfy.
 #
 # Dumps run as the postgres superuser: row-level security would hide every
 # row from any other role, and the dump would come out empty.
-set -euo pipefail
+set -Eeuo pipefail
 
+TAG="${1:-nightly}"
+case "$TAG" in nightly|daytime|pre-deploy|pre-restore|manual) ;; *) echo "unknown tag: $TAG" >&2; exit 2 ;; esac
 LOCAL_REPO=/backups/local
 STAMP=$(date +%Y-%m-%dT%H%M)
 # A fixed folder, so every snapshot has the same paths.
 WORK=/var/tmp/somiti-backup
-rm -rf "$WORK" && mkdir -p "$WORK" && chmod 700 "$WORK"
-trap 'rm -rf "$WORK"' EXIT
+STEP="starting"
 
 ping_hc() {
   [ -n "${HEALTHCHECK_PING_URL:-}" ] || return 0
@@ -24,43 +30,80 @@ ping_hc() {
 }
 alert() {
   [ -n "${ALERT_NTFY_URL:-}" ] || return 0
-  curl -fsS -m 10 -o /dev/null -H "Title: Somiti: backup failed" -H "Priority: high" -H "Tags: rotating_light" \
-    -d "$1" "$ALERT_NTFY_URL" || true
+  curl -fsS -m 10 -o /dev/null -H "Title: Somiti: $1" -H "Priority: high" -H "Tags: rotating_light" \
+    -d "$2" "$ALERT_NTFY_URL" || true
 }
-on_error() {
-  local msg="Backup ${STAMP} failed at line $1. Check: docker compose logs backup"
-  echo "[backup] $msg" >&2
-  ping_hc /fail
-  alert "$msg"
+# Runs on every exit: a failure anywhere (functions and subshells included) raises the alarm.
+finish() {
+  local rc=$?
+  rm -rf "$WORK"
+  if [ $rc -ne 0 ]; then
+    local msg="Backup ${STAMP} (${TAG}) failed while ${STEP}. Check: docker compose logs backup"
+    echo "[backup] $msg" >&2
+    # Only scheduled runs report to healthchecks.io, which expects one a night.
+    [ "$TAG" = nightly ] && ping_hc /fail
+    alert "backup failed" "$msg"
+  fi
 }
-trap 'on_error $LINENO' ERR
+trap finish EXIT
 
-ping_hc /start
-echo "[backup] ${STAMP}: dumping database"
-pg_dump --format=custom --compress=6 --file="$WORK/somiti.dump" somiti
+rm -rf "$WORK" && mkdir -p "$WORK" && chmod 700 "$WORK"
+[ "$TAG" = nightly ] && ping_hc /start
+
+STEP="dumping the database"
+echo "[backup] ${STAMP} (${TAG}): dumping database"
+# Uncompressed: restic compresses and deduplicates, so unchanged rows cost nothing in later copies.
+pg_dump --format=custom --compress=0 --file="$WORK/somiti.dump" somiti
 pg_dumpall --globals-only --no-role-passwords --file="$WORK/globals.sql"
 # A dump that pg_restore can't list is worthless; catch it now, not on restore day.
 pg_restore --list "$WORK/somiti.dump" > /dev/null
 SIZE=$(du -h "$WORK/somiti.dump" | cut -f1)
 
-store() {
-  local repo="$1"
-  restic -r "$repo" cat config > /dev/null 2>&1 || restic -r "$repo" init
-  (cd "$WORK" && restic -r "$repo" backup --host somiti --tag nightly somiti.dump globals.sql)
-  restic -r "$repo" forget --host somiti --group-by host,tags --keep-daily 14 --keep-weekly 8 --keep-monthly 24 --keep-yearly 10 --prune
-  # Read back a tenth of the data once a week (Fridays), to catch a damaged repository early.
-  if [ "$(date +%u)" = "5" ]; then restic -r "$repo" check --read-data-subset=10%; fi
+keep_policy() {
+  case "$1" in
+    nightly) echo "--keep-daily 14 --keep-weekly 8 --keep-monthly 24 --keep-yearly 10" ;;
+    daytime) echo "--keep-within 3d" ;;
+    *) echo "--keep-within 60d" ;;
+  esac
 }
 
+save() {
+  local repo="$1"
+  restic -r "$repo" cat config > /dev/null 2>&1 || restic -r "$repo" init
+  (cd "$WORK" && restic -r "$repo" backup --host somiti --tag "$TAG" somiti.dump globals.sql)
+}
+
+STEP="saving on this server"
 echo "[backup] saving on this server"
-store "$LOCAL_REPO"
+save "$LOCAL_REPO"
+STEP="thinning old copies on this server"
+for tag in nightly daytime pre-deploy pre-restore manual; do
+  # shellcheck disable=SC2046
+  restic -r "$LOCAL_REPO" forget --host somiti --tag "$tag" --group-by host,tags $(keep_policy "$tag") --prune > /dev/null
+done
+
 if [ -n "${RESTIC_REPOSITORY:-}" ]; then
+  STEP="saving off-site"
   echo "[backup] saving off-site"
-  store "$RESTIC_REPOSITORY"
+  save "$RESTIC_REPOSITORY"
 else
   echo "[backup] WARNING: RESTIC_REPOSITORY is not set, so there is no off-site copy" >&2
-  alert "Backup ${STAMP} has no off-site copy: RESTIC_REPOSITORY is not set."
+  [ "$TAG" = nightly ] && alert "no off-site backup" "Backup ${STAMP} has no off-site copy: RESTIC_REPOSITORY is not set."
 fi
 
-echo "[backup] ${STAMP}: done (${SIZE})"
-ping_hc ""
+if [ "$TAG" = nightly ] && [ "$(date +%u)" = "5" ]; then
+  # Fridays: read back a tenth of the data, to catch a damaged repository early.
+  STEP="checking the repositories"
+  restic -r "$LOCAL_REPO" check --read-data-subset=10%
+  [ -z "${RESTIC_REPOSITORY:-}" ] || restic -r "$RESTIC_REPOSITORY" check --read-data-subset=10%
+fi
+
+# Disk space: warn well before a full disk stops the database.
+USED=$(df --output=pcent /backups | tail -1 | tr -dc '0-9')
+if [ "${USED:-0}" -ge 85 ]; then
+  alert "disk almost full" "The server disk is ${USED}% full. Free space soon or the database will stop."
+fi
+
+echo "[backup] ${STAMP} (${TAG}): done (${SIZE})"
+[ "$TAG" = nightly ] && ping_hc ""
+exit 0

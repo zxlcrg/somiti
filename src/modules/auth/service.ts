@@ -5,6 +5,7 @@ import { appUser, otpChallenge, tenant, userRole, userSession } from "@/db/schem
 import { isLocale, type Locale } from "@/i18n/config";
 import { toLatinDigits } from "@/lib/digits";
 import { normalizeBdPhone } from "@/lib/phone";
+import { sendAlert } from "@/lib/alert";
 import { recordAudit } from "@/modules/audit/log";
 import { hashSessionToken, hashSignInCode, newSessionToken, newSignInCode, sameHash } from "./secrets";
 import { signInCodeText, type SmsSender } from "./sms";
@@ -15,9 +16,12 @@ import { signInCodeText, type SmsSender } from "./sms";
  * All times come from the database clock (now()), never the app server's,
  * so expiry and cooldowns hold even when the two clocks drift apart.
  *
- * Responses never say whether a phone number is registered: an unknown or
- * inactive number gets the same "sent" answer as a real one, and a wrong
- * code for it fails the same way as a wrong code for a real user.
+ * Asking for a code never says whether a phone number is registered: an
+ * unknown or inactive number gets the same "sent" answer as a real one, and
+ * a first wrong code fails the same way. Known gap, accepted: a real number
+ * can still be told apart by probing (its code locks after 5 wrong tries and
+ * expires after 5 minutes; an unknown number's never does). The daily cap
+ * below keeps such probing, and guessing, slow.
  */
 
 export const CODE_TTL_MINUTES = 5;
@@ -88,6 +92,28 @@ async function wrongCodesToday({ tx, tenantId }: TenantTx, userId: string): Prom
   return row?.n ?? 0;
 }
 
+/** Staff of this somiti whose sign-in is locked by the daily cap right now. */
+export async function lockedSignInUserIds({ tx, tenantId }: TenantTx): Promise<Set<string>> {
+  const rows = await tx
+    .select({ userId: otpChallenge.userId })
+    .from(otpChallenge)
+    .where(and(eq(otpChallenge.tenantId, tenantId), gt(otpChallenge.createdAt, sql`now() - interval '24 hours'`)))
+    .groupBy(otpChallenge.userId)
+    .having(sql`sum(${otpChallenge.attempts}) >= ${MAX_WRONG_CODES_PER_DAY}`);
+  return new Set(rows.map((r) => r.userId));
+}
+
+/** Tells the operator's phone that someone's sign-in locked. No name or phone: Settings shows who. */
+function alertLocked(tenantId: string, userId: string): void {
+  void sendAlert(
+    `auth-lock:${tenantId}:${userId}`,
+    "Somiti: a sign-in was locked",
+    `A staff member typed ${MAX_WRONG_CODES_PER_DAY} wrong sign-in codes in 24 hours, so their sign-in is locked for a day.\n` +
+      `If it was really them, an admin can unlock it in Settings > Staff. If not, someone may be guessing codes.\n` +
+      `Somiti id: ${tenantId}`,
+  );
+}
+
 /** Step one: text a fresh code to the phone, if it belongs to an active user of the somiti. */
 export async function requestSignInCode(
   db: Db,
@@ -126,6 +152,7 @@ export async function requestSignInCode(
     // Same answer as for an unknown number: no hint that the account is locked.
     if ((await wrongCodesToday(ctx, user.id)) >= MAX_WRONG_CODES_PER_DAY) {
       console.warn(`[auth] sign-in locked for 24 hours after ${MAX_WRONG_CODES_PER_DAY} wrong codes (user ${user.id})`);
+      alertLocked(tenantId, user.id);
       return { result: { status: "sent", resendInSeconds: RESEND_COOLDOWN_SECONDS } as const };
     }
     if ((recent?.n ?? 0) >= MAX_CODES_PER_HOUR) {
@@ -188,6 +215,7 @@ export async function verifySignInCode(
     if (!sameHash(challenge.codeHash, hashSignInCode(challenge.id, code))) {
       const attempts = challenge.attempts + 1;
       await ctx.tx.update(otpChallenge).set({ attempts }).where(eq(otpChallenge.id, challenge.id));
+      if ((await wrongCodesToday(ctx, user.id)) >= MAX_WRONG_CODES_PER_DAY) alertLocked(tenantId, user.id);
       return attempts >= MAX_CODE_ATTEMPTS
         ? { ok: false, reason: "locked" }
         : { ok: false, reason: "invalid" };

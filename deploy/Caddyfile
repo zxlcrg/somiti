@@ -18,7 +18,10 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "same-origin"
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		# No framing, no plugins, forms only to this site. (A script policy needs Next.js nonces: later.)
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 		-Server
+		-Via
 		-X-Powered-By
 	}
 

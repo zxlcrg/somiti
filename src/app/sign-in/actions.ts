@@ -39,6 +39,14 @@ export interface SignInState {
   devSms?: { to: string; text: string };
 }
 
+/** Sign-in catches its own errors, so Next never reports them: page the operator here. */
+async function signInFailed(err: unknown): Promise<void> {
+  if (process.env.NODE_ENV !== "production") return;
+  const { sendAlert } = await import("@/lib/alert");
+  const name = err instanceof Error ? err.name : "Error";
+  await sendAlert(`sign-in:${name}`, "Somiti: sign-in is failing", `A server error stopped a sign-in (${name}). Staff may not be able to sign in. Check: docker compose logs app`);
+}
+
 /** Never true in a production build, so a code can't reach the browser there. */
 const SHOW_CODE_IN_BROWSER = process.env.NODE_ENV === "development";
 
@@ -80,6 +88,7 @@ export async function signInAction(prev: SignInState, form: FormData): Promise<S
       return { step: "code", slug, phone, resendIn: result.resendInSeconds, sentAt: Date.now(), devSms };
     } catch (err) {
       console.error(err);
+      void signInFailed(err);
       return { ...prev, slug, phone: phoneInput, error: "server" };
     }
   }
@@ -91,6 +100,7 @@ export async function signInAction(prev: SignInState, form: FormData): Promise<S
       result = await verifySignInCode(getAppDb(), { slug, phone: phoneInput, code, device: await device() });
     } catch (err) {
       console.error(err);
+      void signInFailed(err);
       return { ...prev, error: "server" };
     }
     if (!result.ok) {
