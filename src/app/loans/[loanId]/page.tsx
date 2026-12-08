@@ -253,7 +253,7 @@ export default async function LoanPage({
               </div>
               <div>
                 <dt>{t("detail.allocation")}</dt>
-                <dd>{t(`allocation.${l.allocation}`, { charge })}</dd>
+                <dd>{t(`allocation.${l.allocation}`, { charge: l.allocation === "principal_first" ? charge.toLowerCase() : charge })}</dd>
               </div>
               {l.purpose && (
                 <div>

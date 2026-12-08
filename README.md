@@ -119,6 +119,27 @@ The secretary, president and admin can edit; only active members.
 - Data fixes run by hand must set `app.user_id` (a real admin) and
   `app.edit_reason` first, so they show in the history too.
 
+### Editing a loan product
+
+"Edit" on a product card (`/loans/products/<id>/edit`) changes a product's
+names and terms: method, rate, rhythm, limits, fee, late fine, early
+settlement rebate, charge word, allocation order and guarantors needed. The
+secretary, president and admin can edit.
+
+- Edits apply to new applications only. Every term is copied onto the loan
+  when the member applies (now including the charge word), and the database
+  keeps those copies frozen, so running loans and waiting applications never
+  move. The code never changes.
+- The database writes the history (`loan_product_edit` and
+  `loan_product_edit_field`, drizzle/0052), with values as stored (paisa,
+  basis points), and records switching a product off or on there too. An
+  update that doesn't name its user fails (SM022).
+- Each loan records `product_revision`, the product revision it was made
+  under. A new loan whose copied terms don't match the product fails (SM023),
+  so a revision always names the terms the loan really has.
+- Changing a money rule needs a reason; a rename doesn't. A form saved after
+  someone else's save is refused (`loan_product.revision`).
+
 ### Nominees
 
 Who receives a member's savings if the member dies, on the member's page and

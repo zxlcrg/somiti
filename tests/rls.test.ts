@@ -7,7 +7,7 @@ import { requestCorrection } from "../src/modules/corrections";
 import { closeDay } from "../src/modules/dayend";
 import { admitMember, approveDeathSettlement, approveExit, buyShares, requestDeathSettlement, requestExit, saveNominees, setMemberPhoto, updateMember } from "../src/modules/members";
 import { postEntry, reverseEntry, submitVoucher } from "../src/modules/ledger";
-import { applyForLoan, approveLoan, createLoanProduct, disburseLoan, repayLoan, requestWriteOff, rescheduleLoan } from "../src/modules/loans";
+import { applyForLoan, approveLoan, createLoanProduct, disburseLoan, repayLoan, requestWriteOff, rescheduleLoan, setLoanProductActive } from "../src/modules/loans";
 import { createProduct, deposit as depositSavings, openAccount, receiveHandover, requestWithdrawal } from "../src/modules/savings";
 import { app, deposit, newTenant, owner, type TestTenant } from "./helpers";
 
@@ -120,6 +120,8 @@ beforeAll(async () => {
         { userId: t.adminUserId },
       );
       if (!loanProduct.ok) throw new Error("seed loan product");
+      const productEdited = await setLoanProductActive(ctx, loanProduct.id, false, { userId: t.adminUserId });
+      if (!productEdited || !(await setLoanProductActive(ctx, loanProduct.id, true, { userId: t.adminUserId }))) throw new Error("seed product edit");
       const guarantor = await admitMember(ctx, { nameEn: "Seed guarantor", phone: "01733333333" }, { userId: t.adminUserId });
       if (!guarantor.ok) throw new Error("seed guarantor");
       const applied = await applyForLoan(

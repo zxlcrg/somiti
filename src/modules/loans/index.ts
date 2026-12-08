@@ -98,3 +98,18 @@ export {
   type WriteOffView,
 } from "./write-off";
 export { estateRecoveryQuote, lockLoansOf, recoverFromEstate, runningLoansOf, type EstateLoan, type EstateRecovery } from "./estate";
+export {
+  getLoanProduct,
+  loanProductEditHistory,
+  MAX_PRODUCT_EDIT_REASON,
+  NAME_FIELDS,
+  PRODUCT_EDIT_FIELDS,
+  updateLoanProduct,
+  type EditLoanProductInput,
+  type EditLoanProductResult,
+  type LoanProductDetail,
+  type LoanProductEditView,
+  type ProductEditErrors,
+  type ProductEditField,
+  type ProductHistoryField,
+} from "./product-edit";

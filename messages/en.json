@@ -1764,7 +1764,9 @@
       "lateFine": "Late fine",
       "noLateFine": "None",
       "rebate": "Early settlement rebate",
-      "noRebate": "None"
+      "noRebate": "None",
+      "edit": "Edit",
+      "editLabel": "Edit {code}"
     },
     "recent": {
       "title": "Recent loans",
@@ -1814,7 +1816,8 @@
       "rebateHint": "Share of the {charge} on installments not yet due that is let off when a member pays the loan off early. Leave empty for none.",
       "guarantors": "Guarantors needed",
       "noGuarantors": "None",
-      "guarantorsHint": "Members who must stand guarantor before an application is accepted. A guarantor can't leave the somiti while the loan runs."
+      "guarantorsHint": "Members who must stand guarantor before an application is accepted. A guarantor can't leave the somiti while the loan runs.",
+      "exampleFixLimits": "Make the largest loan at least the smallest to see the example."
     },
     "productErrors": {
       "required": "Fill this in.",
@@ -2212,6 +2215,77 @@
         "DAY_CLOSED": "Today's business day is closed. Nothing was posted.",
         "NO_OPEN_PERIOD": "No open fiscal year covers today. Nothing was posted."
       }
+    },
+    "productEdit": {
+      "title": "Edit loan product",
+      "heading": "Edit {name}",
+      "subtitle": "Changes apply to new applications only. Loans already given, and applications already made, keep the terms they were made with.",
+      "noAccess": "Only the admin, president or secretary can change loan products.",
+      "notFound": "This loan product was not found.",
+      "codeLocked": "The code can't change: it is printed on loan cards and in the books.",
+      "keepTitle": "Running loans are safe",
+      "keepBody": "{loans} and {applications} keep their present terms. Only applications made after you save get the new terms.",
+      "keepNone": "No loans use this product yet. Only applications made after you save get the new terms.",
+      "summary": "Changes to save",
+      "noChanges": "Nothing changed yet. Change a term and it will show here.",
+      "was": "Before",
+      "undo": "Undo",
+      "to": "changed to",
+      "none": "None",
+      "empty": "(empty)",
+      "on": "Yes",
+      "aYear": "a year",
+      "reasonRequired": "Why are you changing these terms?",
+      "reasonOptional": "Note (optional)",
+      "reasonPlaceholder": "e.g. Committee meeting of 1 November decided the new rate",
+      "reasonWhy": "Needed because a money rule is changing. It is kept in the history.",
+      "reasonHint": "Helps whoever reads the history later.",
+      "save": "Save changes",
+      "saveCount": "Save ({count, number})",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "changesCount": "Changes to save: {count, number}",
+      "fixErrors": "Please fix the highlighted fields ({count, number}).",
+      "stale": "Someone else changed this product while you were editing, so this save was stopped. Your typed changes are still shown. Note them, press Reload to see the latest, then make them again.",
+      "reload": "Reload",
+      "saved": "{name} ({code}) saved. Applications made from now on get the new terms; running loans keep theirs.",
+      "unchanged": "Nothing was changed.",
+      "leaveTitle": "Your changes are not saved. Leave this page anyway?",
+      "stay": "Keep editing",
+      "leave": "Leave without saving",
+      "errors": {
+        "reason_required": "Write why these terms are changing.",
+        "too_long": "Keep the reason under 500 letters."
+      },
+      "fields": {
+        "nameEn": "Name (English)",
+        "nameBn": "Name (Bangla)",
+        "method": "How the charge is worked out",
+        "frequency": "Repayments",
+        "chargeLabel": "Charge called",
+        "allocation": "A repayment goes to",
+        "guarantors": "Guarantors needed",
+        "rate": "Yearly rate",
+        "minAmount": "Smallest loan",
+        "maxAmount": "Largest loan",
+        "maxInstallments": "Most installments",
+        "fee": "Processing fee",
+        "lateFine": "Late fine",
+        "rebate": "Early settlement rebate",
+        "active": "Taking applications"
+      },
+      "keepLoans": "{count, plural, one {{n} running loan} other {{n} running loans}}",
+      "keepApplications": "{count, plural, one {{n} waiting application} other {{n} waiting applications}}",
+      "renamed": "{name} ({code}) renamed. The terms did not change.",
+      "seeProduct": "See it ↓"
+    },
+    "productHistory": {
+      "title": "Change history",
+      "subtitle": "Every change to this product's terms: who, when and why.",
+      "none": "No changes since this product was set up.",
+      "someone": "Unknown user",
+      "revision": "Change {n}",
+      "showAll": "Show older changes ({count, number})"
     }
   },
   "loanImport": {
