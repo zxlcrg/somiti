@@ -116,7 +116,8 @@ services:
     build: ./backup
     image: somiti-backup:latest
     restart: unless-stopped
-    # A real init process, so "docker compose stop" lets a running backup finish cleanly.
+    # An init process to reap children; the scheduler lets a running job finish
+    # when stopped, within stop_grace_period.
     init: true
     stop_grace_period: 2m
     logging: *logging

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Proves the latest backup can be restored, without touching the live data:
 # restores it into a scratch database, checks it, compares it with the live
-# database, then drops the scratch copy. Runs by itself every Sunday at 04:00;
+# database, then drops the scratch copy. Runs by itself every Sunday from 05:00;
 # also run it by hand after any change to the backup setup.
 #   restore-test.sh [--from local|offsite]
 set -Eeuo pipefail
@@ -29,8 +29,8 @@ psql -d postgres -qc "drop database if exists $TEST_DB with (force)" > /dev/null
 restore.sh --from "$FROM" --into "$TEST_DB"
 
 # 1. How old is the backup in the repository tested? Over 26 hours means a night was missed.
-last=$(restic -r "$REPO" snapshots --host somiti --json | grep -o '"time":"[^"]*"' | cut -d'"' -f4 | sort | tail -1)
-[ -n "$last" ] || fail "no backups found in ${FROM}"
+last=$(restic -r "$REPO" snapshots --host somiti --tag nightly --tag daytime --json | grep -o '"time":"[^"]*"' | cut -d'"' -f4 | sort | tail -1 || true)
+[ -n "$last" ] || fail "no nightly or daytime backup found in ${FROM}"
 age_h=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 3600 ))
 echo "[restore-test] latest backup in ${FROM} is ${age_h} hours old"
 [ "$age_h" -le 26 ] || fail "the newest ${FROM} backup is ${age_h} hours old (should be under 26)"

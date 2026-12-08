@@ -38,16 +38,21 @@ case "$FROM" in
   offsite) REPO="${RESTIC_REPOSITORY:?RESTIC_REPOSITORY is not set}" ;;
   *) echo "--from must be local or offsite" >&2; exit 2 ;;
 esac
-if [ "$FROM" = local ] && ! restic -r "$REPO" cat config > /dev/null 2>&1; then
-  echo "[restore] no backups on this server; using the off-site repository"
-  REPO="${RESTIC_REPOSITORY:?no local repository and RESTIC_REPOSITORY is not set}"
+if [ "$FROM" = local ]; then
+  rc=0; restic -r "$REPO" cat config > /dev/null 2>&1 || rc=$?
+  if [ $rc -eq 10 ]; then
+    echo "[restore] no backups on this server; using the off-site repository"
+    REPO="${RESTIC_REPOSITORY:?no local repository and RESTIC_REPOSITORY is not set}"
+  elif [ $rc -ne 0 ]; then
+    echo "can't open the backups on this server (restic exit $rc); add --from offsite to use the off-site copy" >&2; exit 1
+  fi
 fi
 
 # 1. Pin the snapshot now: newest of the real backups unless one was named.
 if [ -z "$SNAPSHOT" ]; then
   # restic lists snapshots oldest first; the last row is the newest.
   SNAPSHOT=$(restic -r "$REPO" snapshots --host somiti --tag nightly --tag daytime --tag manual --tag pre-deploy --compact \
-    | grep -E '^[0-9a-f]{8} ' | tail -1 | cut -d' ' -f1)
+    | grep -E '^[0-9a-f]{8} ' | tail -1 | cut -d' ' -f1 || true)
   [ -n "$SNAPSHOT" ] || { echo "no backups found in $REPO" >&2; exit 1; }
 fi
 echo "[restore] using this backup:"
@@ -68,6 +73,10 @@ if dbexists "$INTO"; then
   fi
 fi
 
+# From here on no scheduled backup may start against the database being swapped.
+exec 9> /backups/.backup.lock
+flock -w 1800 9 || { echo "a backup is still running after 30 minutes; try again later" >&2; exit 1; }
+
 WORK=$(mktemp -d)
 SWAPPING=0
 cleanup() {
@@ -78,7 +87,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[restore] fetching the backup"
-restic -r "$REPO" dump --host somiti "$SNAPSHOT" /somiti.dump > "$WORK/somiti.dump"
+restic -r "$REPO" dump --retry-lock 10m --host somiti "$SNAPSHOT" /somiti.dump > "$WORK/somiti.dump"
 pg_restore --list "$WORK/somiti.dump" > /dev/null
 
 psql -v ON_ERROR_STOP=1 -qd postgres -c "drop database if exists \"$INCOMING\" with (force)"
@@ -88,9 +97,13 @@ echo "[restore] restoring into ${INCOMING}"
 pg_restore --exit-on-error --single-transaction --dbname="$INCOMING" "$WORK/somiti.dump"
 psql -v ON_ERROR_STOP=1 -qd postgres -c "revoke all on database \"$INCOMING\" from public; grant connect on database \"$INCOMING\" to somiti_owner, somiti_app"
 
-SWAPPING=1
 if dbexists "$INTO"; then
-  psql -v ON_ERROR_STOP=1 -qd postgres -c "alter database \"$INTO\" rename to \"$OLD\""
+  if ! psql -v ON_ERROR_STOP=1 -qd postgres -c "alter database \"$INTO\" rename to \"$OLD\""; then
+    SWAPPING=1  # keep the restored copy for a retry
+    echo "[restore] could not move the current database aside (still in use?). Nothing changed; the backup is ready in ${INCOMING}." >&2
+    exit 1
+  fi
+  SWAPPING=1
   if ! psql -v ON_ERROR_STOP=1 -qd postgres -c "alter database \"$INCOMING\" rename to \"$INTO\""; then
     psql -qd postgres -c "alter database \"$OLD\" rename to \"$INTO\"" || true
     echo "[restore] could not swap in the backup; the old database is back in place, the backup is in ${INCOMING}" >&2
@@ -99,6 +112,7 @@ if dbexists "$INTO"; then
   echo "[restore] the old database is kept as ${OLD}; drop it once all is well:"
   echo "          docker compose exec db psql -U postgres -c 'drop database ${OLD}'"
 else
+  SWAPPING=1
   psql -v ON_ERROR_STOP=1 -qd postgres -c "alter database \"$INCOMING\" rename to \"$INTO\""
 fi
 members=$(psql -d "$INTO" -tAc "select count(*) from member" 2>/dev/null || echo "?")

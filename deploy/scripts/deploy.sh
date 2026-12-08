@@ -32,20 +32,24 @@ if [ "${SKIP_BUILD:-0}" != 1 ]; then
   $C build
 fi
 
-echo "== Starting the database and the backup worker"
+echo "== Starting the database"
 $C up -d --wait db
-$C up -d backup
 
 # A separate step, so a failing check stops the deploy instead of skipping the backup.
 has_data=$($C exec -T db psql -U postgres -d somiti -tAc "select to_regclass('drizzle.__drizzle_migrations') is not null")
 if [ "$has_data" = t ]; then
   echo "== Backing up before migrating"
   # Must succeed: no migration runs without a fresh backup.
-  $C exec -T backup backup.sh pre-deploy
+  $C run --rm --no-deps backup backup.sh pre-deploy
 fi
 
 echo "== Applying migrations"
-$C run --rm migrate
+if ! $C run --rm migrate; then
+  # Leave "latest" pointing at what is running, so nothing starts the untested image.
+  [ "$had_app" = 1 ] && docker tag somiti-app:previous somiti-app:latest
+  echo "!! Migrations failed. The app keeps running the old version; nothing was changed." >&2
+  exit 1
+fi
 
 echo "== Starting the app"
 if ! $C up -d --wait --wait-timeout 180 app; then
