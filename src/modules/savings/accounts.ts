@@ -329,6 +329,13 @@ export async function deposit(
     const view = await getAccount(ctx, input.accountId);
     return view?.transactions.find((x) => x.journalEntryId === entryId);
   };
+  // The member row is locked before the account lock, in the same order a
+  // death settlement approval takes them, so the two can't deadlock.
+  await tx
+    .select({ id: member.id })
+    .from(member)
+    .where(and(eq(member.tenantId, tenantId), eq(member.id, account.memberId)))
+    .for("share");
   // Deposits to one account take turns, so two can't both pay (and be fined for) the same installment.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`savings_withdrawal:${tenantId}:${input.accountId}`}))`);
   // Checked again under the lock: an exit or death settlement may have closed

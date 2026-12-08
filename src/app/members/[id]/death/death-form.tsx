@@ -455,8 +455,10 @@ export function DeathForm({
           </>
         ) : (
           <>
-            {nominees.length === 0 && <p className="muted small">{t("payees.noNominees")}</p>}
-            <p className="muted small">{t("payees.heirsIntro")}</p>
+            <p className="muted small">
+              {nominees.length === 0 ? `${t("payees.noNominees")} ` : ""}
+              {t("payees.heirsIntro")}
+            </p>
             <div className={`field${fieldErr("heirshipRef") ? " has-error" : ""}`}>
               <label htmlFor="heirshipRef">{t("payees.heirshipRef")}</label>
               <input

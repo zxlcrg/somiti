@@ -183,10 +183,12 @@ export async function DeathPanel({
               <span>{t("sum.gross")}</span>
               <strong>{taka((approved.shareAmount ?? 0n) + (approved.savingsAmount ?? 0n))}</strong>
             </div>
-            <div className="share-stat b">
-              <span>{t("sum.loanTaken")}</span>
-              <strong>{taka(approved.loanRecovered ?? 0n)}</strong>
-            </div>
+            {(approved.loanRecovered ?? 0n) > 0n && (
+              <div className="share-stat b">
+                <span>{t("sum.loanTaken")}</span>
+                <strong>{taka(approved.loanRecovered ?? 0n)}</strong>
+              </div>
+            )}
             <div className="share-stat c">
               <span>{t("sum.net")}</span>
               <strong>{taka(approved.paidOut ?? 0n)}</strong>

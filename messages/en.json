@@ -519,7 +519,7 @@
         "cash": "Cash",
         "bank": "Bank",
         "mobile_wallet": "bKash / Nagad",
-        "transfer": "Moved within the books (death settlement)"
+        "transfer": "Death settlement"
       },
       "accounts": {
         "cash": "Cash in hand",
@@ -565,7 +565,7 @@
       "opening": "Opening holding",
       "openingEntry": "Opening entry #{no}",
       "refund": "Refunded on exit",
-      "refundEstate": "Paid to the estate"
+      "refundEstate": "To nominees / heirs"
     },
     "exit": {
       "title": "Leaving the somiti",
@@ -1335,7 +1335,7 @@
       "cash": "Cash",
       "bank": "Bank",
       "mobile_wallet": "bKash / Nagad",
-      "transfer": "Moved within the books (death settlement)"
+      "transfer": "Death settlement"
     },
     "accounts": {
       "cash": "Cash in hand",

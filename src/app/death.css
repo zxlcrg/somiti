@@ -354,3 +354,33 @@
     width: 100%;
   }
 }
+
+/* Rework round 2 */
+
+.death-form .pct-input {
+  width: 100%;
+}
+
+.death-form .pct-input input {
+  text-align: left;
+}
+
+.death-form .field.has-error .pct-input {
+  border-color: #e5484d;
+}
+
+@media (max-width: 480px) {
+  .share-history li {
+    flex-wrap: wrap;
+  }
+
+  .share-history li > div {
+    flex: 1 1 calc(100% - 3.5rem);
+  }
+
+  .share-history-amount {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

@@ -128,7 +128,9 @@ export async function approveDeathAction(
   expectedNet: string,
   prev: DeathDecisionState,
 ): Promise<DeathDecisionState> {
-  const net = /^-?\d{1,15}$/.test(expectedNet) ? BigInt(expectedNet) : undefined;
+  // The checker must approve the amounts they saw; without them, ask them to look again.
+  if (!/^-?\d{1,15}$/.test(expectedNet)) return { error: "amount_changed", attempt: (prev.attempt ?? 0) + 1 };
+  const net = BigInt(expectedNet);
   return decide(memberId, prev, "approved", (ctx, userId, device) =>
     approveDeathSettlement(ctx, { settlementId, userId, device, expectedNet: net }),
   );
