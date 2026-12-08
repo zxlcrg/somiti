@@ -76,6 +76,8 @@ export const deathSettlement = pgTable(
     savingsAmount: bigint("savings_amount", { mode: "bigint" }),
     loanRecovered: bigint("loan_recovered", { mode: "bigint" }),
     paidOut: bigint("paid_out", { mode: "bigint" }),
+    /** What would still settle the member's loans afterwards, for the guarantors or a write-off. */
+    loanLeftOwing: bigint("loan_left_owing", { mode: "bigint" }),
     /** Business date the postings carry. */
     settledOn: date("settled_on", { mode: "string" }),
   },
@@ -108,11 +110,12 @@ export const deathSettlement = pgTable(
           AND (${t.settledOn} IS NULL) = (${t.shareAmount} IS NULL)
           AND (${t.settledOn} IS NULL) = (${t.savingsAmount} IS NULL)
           AND (${t.settledOn} IS NULL) = (${t.loanRecovered} IS NULL)
-          AND (${t.settledOn} IS NULL) = (${t.paidOut} IS NULL)`,
+          AND (${t.settledOn} IS NULL) = (${t.paidOut} IS NULL)
+          AND (${t.settledOn} IS NULL) = (${t.loanLeftOwing} IS NULL)`,
     ),
     check(
       "death_settlement_amounts",
-      sql`${t.settledOn} IS NULL OR (${t.shareAmount} >= 0 AND ${t.savingsAmount} >= 0 AND ${t.loanRecovered} >= 0 AND ${t.paidOut} >= 0
+      sql`${t.settledOn} IS NULL OR (${t.shareAmount} >= 0 AND ${t.savingsAmount} >= 0 AND ${t.loanRecovered} >= 0 AND ${t.paidOut} >= 0 AND ${t.loanLeftOwing} >= 0
           AND ${t.shareAmount} + ${t.savingsAmount} = ${t.loanRecovered} + ${t.paidOut})`,
     ),
     check("death_settlement_death_not_after_settled", sql`${t.settledOn} IS NULL OR ${t.dateOfDeath} <= ${t.settledOn}`),
@@ -144,6 +147,8 @@ export const deathSettlementPayee = pgTable(
     nameBn: text("name_bn"),
     relation: nomineeRelationEnum("relation").notNull(),
     phone: text("phone"),
+    /** As on the nominee record or the heirship paper; tells later when a minor comes of age. */
+    dateOfBirth: date("date_of_birth", { mode: "string" }),
     /** Under 18 on the day of the request; then the guardian receives the money. */
     minor: boolean("minor").notNull().default(false),
     guardianNameEn: text("guardian_name_en"),
@@ -162,7 +167,7 @@ export const deathSettlementPayee = pgTable(
       columns: [t.tenantId, t.settlementId],
       foreignColumns: [deathSettlement.tenantId, deathSettlement.id],
     }),
-    foreignKey({ name: "death_settlement_payee_nominee_fk", columns: [t.nomineeId], foreignColumns: [nominee.id] }),
+    foreignKey({ name: "death_settlement_payee_nominee_fk", columns: [t.tenantId, t.nomineeId], foreignColumns: [nominee.tenantId, nominee.id] }),
     check("death_settlement_payee_name", sql`${t.nameEn} IS NOT NULL OR ${t.nameBn} IS NOT NULL`),
     check("death_settlement_payee_share", sql`${t.shareBp} > 0 AND ${t.shareBp} <= 10000`),
     check("death_settlement_payee_position_range", sql`${t.position} BETWEEN 1 AND 20`),

@@ -260,3 +260,97 @@
     border-top: 1px dashed var(--line);
   }
 }
+
+/* Rework round 1: anchors, phone layout, tap targets, confirm step */
+
+#death-title {
+  scroll-margin-top: 5rem;
+}
+
+.method-tiles.compact button,
+.death-switch,
+.death-remove,
+.death-form .btn.small {
+  min-height: 44px;
+}
+
+.death-minor {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+
+.death-minor input {
+  width: 1.3rem;
+  height: 1.3rem;
+  accent-color: var(--accent);
+}
+
+.death-form .share-meter-row {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+
+.death-summary:focus {
+  outline: 2px solid #e5484d;
+  outline-offset: 2px;
+}
+
+.death-confirm {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.9rem;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--accent) 6%, var(--bg));
+}
+
+.death-confirm-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.death-confirm-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.death-confirm-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.death-confirm-list .how {
+  grid-column: 1;
+}
+
+.death-confirm-list .amt {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+}
+
+@media (max-width: 560px) {
+  .death .exit-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .proof-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .death-form .form-actions {
+    flex-direction: column-reverse;
+  }
+
+  .death-form .form-actions .btn {
+    width: 100%;
+  }
+}

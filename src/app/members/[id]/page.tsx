@@ -144,6 +144,21 @@ export default async function MemberPage({
   const guardian = { nameEn: member.guardianNameEn, nameBn: member.guardianNameBn };
   const commLocale = member.commLocale ?? user.somiti.defaultLocale;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  const deathFirst = deaths.some((d) => d.status === "pending" || d.status === "approved");
+  const deathPanel = (
+    <DeathPanel
+      memberId={member.id}
+      memberName={name}
+      memberStatus={member.status}
+      settlements={deaths}
+      plan={deathPlanNow}
+      blockers={deathBlockersNow}
+      locale={locale}
+      canManage={canManageMembers(user.roles)}
+      userId={user.userId}
+      notice={deathNotice(search.death)}
+    />
+  );
 
   const facts: { label: string; value: React.ReactNode }[] = [
     ...(member.guardianRelation && (guardian.nameEn || guardian.nameBn)
@@ -239,6 +254,9 @@ export default async function MemberPage({
         ))}
       </dl>
 
+      {/* A death waiting or settled is the first thing anyone needs to see. */}
+      {deathFirst && deathPanel}
+
       <SavingsPanel
         accounts={accounts}
         memberId={member.id}
@@ -279,12 +297,14 @@ export default async function MemberPage({
         memberName={name}
         locale={locale}
         canEdit={canManageMembers(user.roles) && member.status === "active"}
+        deceased={member.status === "deceased"}
         notice={nomineeNotice}
       />
 
       {canManageMembers(user.roles) && <HistoryPanel history={history} locale={locale} memberId={member.id} />}
 
-      {settlement && (
+
+      {settlement && !deathFirst && (
         <ExitPanel
           memberId={member.id}
           memberName={name}
@@ -299,18 +319,8 @@ export default async function MemberPage({
         />
       )}
 
-      <DeathPanel
-        memberId={member.id}
-        memberName={name}
-        memberStatus={member.status}
-        settlements={deaths}
-        plan={deathPlanNow}
-        blockers={deathBlockersNow}
-        locale={locale}
-        canManage={canManageMembers(user.roles)}
-        userId={user.userId}
-        notice={deathNotice(search.death)}
-      />
+      {!deathFirst && deathPanel}
+
 
     </div>
   );

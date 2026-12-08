@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { defaultLocale, isLocale } from "@/i18n/config";
-import { toLatinDigits } from "@/lib/digits";
-import { formatPercentBp, formatTaka } from "@/lib/format";
+import { toBanglaDigits, toLatinDigits } from "@/lib/digits";
+import { formatInteger, formatPercentBp, formatTaka } from "@/lib/format";
 import { initial, primaryName } from "@/lib/names";
 import { bpToPercentInput, equalShares, parseSharePercent, splitByShares } from "@/lib/shares";
 import { nomineeHue } from "../../nominee-colors";
@@ -62,8 +62,9 @@ interface HeirRow extends Pay {
   minor: boolean;
 }
 
-const blankHeir = (share = ""): HeirRow => ({
-  key: Math.random().toString(36).slice(2),
+// Keys are counted, not random, so the server and browser render the same first row.
+const blankHeir = (key: string, share = ""): HeirRow => ({
+  key,
   name: "",
   relation: "",
   share,
@@ -105,6 +106,8 @@ export function DeathForm({
   const locale = isLocale(raw) ? raw : defaultLocale;
   const taka = (p: string | bigint) => formatTaka(BigInt(p), locale);
   const pct = (bp: number) => formatPercentBp(bp, locale);
+  const num = (n: number) => formatInteger(n, locale);
+  const digits = (text: string) => (locale === "bn" ? toBanglaDigits(text) : text);
 
   const [state, action, pending] = useActionState<DeathRequestState, FormData>(requestDeathAction.bind(null, memberId), {});
   // One key per visit: a double click sends one request.
@@ -119,7 +122,8 @@ export function DeathForm({
   const [nomineePay, setNomineePay] = useState<Record<string, Pay>>(() =>
     Object.fromEntries(nominees.map((n) => [n.id, { method: "cash" as Method, ref: "", guardian: n.guardianBn ?? n.guardianEn ?? "" }])),
   );
-  const [heirs, setHeirs] = useState<HeirRow[]>(() => [blankHeir("100")]);
+  const [heirs, setHeirs] = useState<HeirRow[]>(() => [blankHeir("heir-0", digits("100"))]);
+  const nextHeir = useRef(1);
   const [sentKeys, setSentKeys] = useState<string[]>([]);
   const [edited, setEdited] = useState<Set<string>>(new Set());
   const [seen, setSeen] = useState(state);
@@ -128,6 +132,19 @@ export function DeathForm({
     setEdited(new Set());
   }
   const touch = (k: string) => setEdited((prev) => new Set(prev).add(k));
+  const formRef = useRef<HTMLFormElement>(null);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
+  // After a failed send, move to the first field that needs fixing.
+  useEffect(() => {
+    if (!state.attempt) return;
+    const first = formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']");
+    if (first) {
+      first.scrollIntoView({ block: "center" });
+      first.focus({ preventScroll: true });
+    } else {
+      summaryRef.current?.focus();
+    }
+  }, [state]);
 
   const e = state.errors ?? {};
   const fieldErr = (f: keyof NonNullable<DeathRequestState["errors"]>) =>
@@ -175,12 +192,25 @@ export function DeathForm({
     for (const f of Object.keys(patch)) touch(`${id}.${f === "ref" ? "paymentRef" : f === "guardian" ? "guardianName" : f}`);
   };
 
+  const shareEdited = [...edited].some((k) => k.endsWith(".share"));
   const formError =
-    e.form === "shares_total"
+    e.form === "shares_total" && shareEdited
+      ? undefined
+      : e.form === "shares_total"
       ? t("errors.shares_total", { pct: pct(state.totalBp ?? 0) })
       : e.form
         ? t(`errors.${e.form}` as "errors.server")
         : undefined;
+
+  const fieldIssues = (Object.keys(e) as (keyof typeof e)[]).filter((f) => f !== "form" && !edited.has(f)).length;
+  const payeeIssues = sentKeys.reduce((n, key, i) => {
+    const errs = state.payees?.[i] as Record<string, string> | undefined;
+    return n + (errs ? Object.keys(errs).filter((f) => !edited.has(`${key}.${f}`)).length : 0);
+  }, 0);
+  const issues = fieldIssues + payeeIssues;
+  /** Ties an input to its error message for screen readers. */
+  const invalid = (id: string, err: string | undefined) =>
+    err ? { "aria-invalid": true as const, "aria-describedby": `${id}-err` } : {};
 
   const methodPicker = (key: string, pay: Pay, onPick: (p: Partial<Pay>) => void) => (
     <div className="death-pay">
@@ -205,8 +235,9 @@ export function DeathForm({
             autoComplete="off"
             spellCheck={false}
             onChange={(ev) => onPick({ ref: ev.target.value })}
+            {...invalid(`${key}-ref`, payeeErr(key, "paymentRef"))}
           />
-          {payeeErr(key, "paymentRef") && <small className="field-error">{payeeErr(key, "paymentRef")}</small>}
+          {payeeErr(key, "paymentRef") && <small className="field-error" id={`${key}-ref-err`}>{payeeErr(key, "paymentRef")}</small>}
         </div>
       )}
     </div>
@@ -224,6 +255,7 @@ export function DeathForm({
 
   return (
     <form
+      ref={formRef}
       className="buy-shares exit-form death-form"
       noValidate
       onSubmit={(ev) => {
@@ -242,7 +274,7 @@ export function DeathForm({
       {/* 1. When and what proof */}
       <section className="buy-card death-step">
         <h2 className="death-step-title">
-          <span className="step-no" aria-hidden="true">1</span> {t("form.step1")}
+          <span className="step-no" aria-hidden="true">{num(1)}</span> {t("form.step1")}
         </h2>
         <div className={`field${fieldErr("dateOfDeath") ? " has-error" : ""}`}>
           <label htmlFor="dateOfDeath">{t("form.dateOfDeath")}</label>
@@ -257,11 +289,12 @@ export function DeathForm({
               setDateOfDeath(toLatinDigits(ev.target.value));
               touch("dateOfDeath");
             }}
+            {...invalid("dateOfDeath", fieldErr("dateOfDeath"))}
           />
-          {fieldErr("dateOfDeath") && <small className="field-error">{fieldErr("dateOfDeath")}</small>}
+          {fieldErr("dateOfDeath") && <small className="field-error" id="dateOfDeath-err">{fieldErr("dateOfDeath")}</small>}
         </div>
         <span className="label">{t("form.proofKind")}</span>
-        <div className="method-tiles proof-tiles" role="radiogroup" aria-label={t("form.proofKind")}>
+        <div className="method-tiles proof-tiles" role="radiogroup" aria-label={t("form.proofKind")} tabIndex={fieldErr("proofKind") ? -1 : undefined} {...invalid("proofKind", fieldErr("proofKind"))}>
           {PROOFS.map((p) => (
             <button
               key={p.value}
@@ -279,7 +312,7 @@ export function DeathForm({
             </button>
           ))}
         </div>
-        {fieldErr("proofKind") && <small className="field-error">{fieldErr("proofKind")}</small>}
+        {fieldErr("proofKind") && <small className="field-error" id="proofKind-err">{fieldErr("proofKind")}</small>}
         <div className={`field${fieldErr("proofRef") ? " has-error" : ""}`}>
           <label htmlFor="proofRef">{t("form.proofRef")}</label>
           <input
@@ -293,15 +326,16 @@ export function DeathForm({
               setProofRef(ev.target.value);
               touch("proofRef");
             }}
+            {...invalid("proofRef", fieldErr("proofRef"))}
           />
-          {fieldErr("proofRef") && <small className="field-error">{fieldErr("proofRef")}</small>}
+          {fieldErr("proofRef") && <small className="field-error" id="proofRef-err">{fieldErr("proofRef")}</small>}
         </div>
       </section>
 
       {/* 2. What the estate comes to */}
       <section className="buy-card death-step settlement">
         <h2 className="death-step-title">
-          <span className="step-no" aria-hidden="true">2</span> {t("form.step2")}
+          <span className="step-no" aria-hidden="true">{num(2)}</span> {t("form.step2")}
         </h2>
         {BigInt(plan.gross) === 0n ? (
           <p className="muted">{t("sum.nothing")}</p>
@@ -317,7 +351,7 @@ export function DeathForm({
             {plan.savings.map((a) => (
               <li key={a.id}>
                 <span aria-hidden="true">🏦</span>
-                <span>{t("sum.account", { code: a.code, no: a.no })}</span>
+                <span>{t("sum.account", { code: a.code, no: num(a.no) })}</span>
                 <strong>{taka(a.balance)}</strong>
               </li>
             ))}
@@ -341,7 +375,7 @@ export function DeathForm({
                 <li key={l.id}>
                   <span aria-hidden="true">📝</span>
                   <span>
-                    {t("sum.loan", { code: l.code, no: l.no })} <small className="muted">· {taka(l.owed)}</small>
+                    {t("sum.loan", { code: l.code, no: num(l.no) })} <small className="muted">· {taka(l.owed)}</small>
                   </span>
                   <strong className={BigInt(l.recovered) > 0n ? "minus" : undefined}>
                     {BigInt(l.recovered) > 0n ? `− ${taka(l.recovered)}` : "—"}
@@ -353,7 +387,7 @@ export function DeathForm({
               .filter((l) => BigInt(l.leftOwing) > 0n)
               .map((l) => (
                 <p key={l.id} className="death-warn small">
-                  ⚠ {t("sum.leftOwing", { no: l.no, amount: taka(l.leftOwing) })}
+                  ⚠ {t("sum.leftOwing", { no: num(l.no), amount: taka(l.leftOwing) })}
                 </p>
               ))}
           </>
@@ -369,7 +403,7 @@ export function DeathForm({
       {/* 3. Who gets the money */}
       <section className="buy-card death-step">
         <h2 className="death-step-title">
-          <span className="step-no" aria-hidden="true">3</span> {t("form.step3")}
+          <span className="step-no" aria-hidden="true">{num(3)}</span> {t("form.step3")}
         </h2>
         {source === "nominees" ? (
           <>
@@ -396,9 +430,15 @@ export function DeathForm({
                     {minor && (
                       <div className={`field minor-box${payeeErr(n.id, "guardianName") ? " has-error" : ""}`}>
                         <label htmlFor={`${n.id}-guardian`}>{t("payees.guardian")}</label>
-                        <input id={`${n.id}-guardian`} value={pay.guardian} maxLength={120} onChange={(ev) => setPay(n.id, { guardian: ev.target.value })} />
+                        <input
+                          id={`${n.id}-guardian`}
+                          value={pay.guardian}
+                          maxLength={120}
+                          onChange={(ev) => setPay(n.id, { guardian: ev.target.value })}
+                          {...invalid(`${n.id}-guardian`, payeeErr(n.id, "guardianName"))}
+                        />
                         {payeeErr(n.id, "guardianName") ? (
-                          <small className="field-error">{payeeErr(n.id, "guardianName")}</small>
+                          <small className="field-error" id={`${n.id}-guardian-err`}>{payeeErr(n.id, "guardianName")}</small>
                         ) : (
                           <small>{t("payees.minorNote")}</small>
                         )}
@@ -415,7 +455,8 @@ export function DeathForm({
           </>
         ) : (
           <>
-            <p className="muted small">{nominees.length ? t("payees.useHeirs") : t("payees.noNominees")}</p>
+            {nominees.length === 0 && <p className="muted small">{t("payees.noNominees")}</p>}
+            <p className="muted small">{t("payees.heirsIntro")}</p>
             <div className={`field${fieldErr("heirshipRef") ? " has-error" : ""}`}>
               <label htmlFor="heirshipRef">{t("payees.heirshipRef")}</label>
               <input
@@ -428,8 +469,9 @@ export function DeathForm({
                   setHeirshipRef(ev.target.value);
                   touch("heirshipRef");
                 }}
+                {...invalid("heirshipRef", fieldErr("heirshipRef"))}
               />
-              {fieldErr("heirshipRef") && <small className="field-error">{fieldErr("heirshipRef")}</small>}
+              {fieldErr("heirshipRef") && <small className="field-error" id="heirshipRef-err">{fieldErr("heirshipRef")}</small>}
             </div>
 
             <div className={`share-meter ${totalBp === 10_000 ? "complete" : totalBp > 10_000 ? "over" : "left"}`} aria-live="polite">
@@ -448,7 +490,7 @@ export function DeathForm({
                     className="btn ghost small"
                     onClick={() => {
                       const split = equalShares(heirs.length);
-                      setHeirs((prev) => prev.map((h, i) => ({ ...h, share: bpToPercentInput(split[i]!) })));
+                      setHeirs((prev) => prev.map((h, i) => ({ ...h, share: digits(bpToPercentInput(split[i]!)) })));
                       setEdited((prev) => new Set([...prev, ...heirs.map((h) => `${h.key}.share`)]));
                     }}
                   >
@@ -466,22 +508,22 @@ export function DeathForm({
                   <li key={h.key} className="death-payee" style={{ "--h": nomineeHue(i) } as React.CSSProperties}>
                     <header>
                       <span className="nominee-dot" aria-hidden="true">
-                        {h.name.trim() ? initial({ nameEn: h.name, nameBn: null }, locale) : i + 1}
+                        {h.name.trim() ? initial({ nameEn: h.name, nameBn: null }, locale) : num(i + 1)}
                       </span>
                       <span className="death-payee-name">
-                        <strong>{h.name.trim() || t("payees.heir", { n: i + 1 })}</strong>
+                        <strong>{h.name.trim() || t("payees.heir", { n: num(i + 1) })}</strong>
                       </span>
                       {gets(h.key)}
                     </header>
                     <div className="grid-2">
                       <div className={`field${err("name") ? " has-error" : ""}`}>
                         <label htmlFor={id("name")}>{t("payees.name")}</label>
-                        <input id={id("name")} value={h.name} maxLength={120} onChange={(ev) => setHeir(h.key, { name: ev.target.value })} />
-                        {err("name") && <small className="field-error">{err("name")}</small>}
+                        <input id={id("name")} value={h.name} maxLength={120} onChange={(ev) => setHeir(h.key, { name: ev.target.value })} {...invalid(id("name"), err("name"))} />
+                        {err("name") && <small className="field-error" id={`${id("name")}-err`}>{err("name")}</small>}
                       </div>
                       <div className={`field${err("relation") ? " has-error" : ""}`}>
                         <label htmlFor={id("relation")}>{t("payees.relation")}</label>
-                        <select id={id("relation")} value={h.relation} onChange={(ev) => setHeir(h.key, { relation: ev.target.value })}>
+                        <select id={id("relation")} value={h.relation} onChange={(ev) => setHeir(h.key, { relation: ev.target.value })} {...invalid(id("relation"), err("relation"))}>
                           <option value="">{t("payees.choose")}</option>
                           {RELATIONS.map((r) => (
                             <option key={r} value={r}>
@@ -489,20 +531,20 @@ export function DeathForm({
                             </option>
                           ))}
                         </select>
-                        {err("relation") && <small className="field-error">{err("relation")}</small>}
+                        {err("relation") && <small className="field-error" id={`${id("relation")}-err`}>{err("relation")}</small>}
                       </div>
                       <div className={`field${err("share") ? " has-error" : ""}`}>
                         <label htmlFor={id("share")}>{t("payees.share")}</label>
                         <div className="pct-input">
-                          <input id={id("share")} value={h.share} inputMode="decimal" placeholder="0" onChange={(ev) => setHeir(h.key, { share: ev.target.value })} />
+                          <input id={id("share")} value={h.share} inputMode="decimal" placeholder={digits("0")} onChange={(ev) => setHeir(h.key, { share: ev.target.value })} {...invalid(id("share"), err("share"))} />
                           <span>%</span>
                         </div>
-                        {err("share") && <small className="field-error">{err("share")}</small>}
+                        {err("share") && <small className="field-error" id={`${id("share")}-err`}>{err("share")}</small>}
                       </div>
                       <div className={`field${err("phone") ? " has-error" : ""}`}>
                         <label htmlFor={id("phone")}>{t("payees.phone")}</label>
-                        <input id={id("phone")} type="tel" inputMode="tel" placeholder="017XX-XXXXXX" value={h.phone} onChange={(ev) => setHeir(h.key, { phone: ev.target.value })} />
-                        {err("phone") && <small className="field-error">{err("phone")}</small>}
+                        <input id={id("phone")} type="tel" inputMode="tel" placeholder="017XX-XXXXXX" value={h.phone} onChange={(ev) => setHeir(h.key, { phone: ev.target.value })} {...invalid(id("phone"), err("phone"))} />
+                        {err("phone") && <small className="field-error" id={`${id("phone")}-err`}>{err("phone")}</small>}
                       </div>
                     </div>
                     <label className="death-minor">
@@ -511,8 +553,8 @@ export function DeathForm({
                     {h.minor && (
                       <div className={`field minor-box${err("guardianName") ? " has-error" : ""}`}>
                         <label htmlFor={id("guardian")}>{t("payees.guardian")}</label>
-                        <input id={id("guardian")} value={h.guardian} maxLength={120} onChange={(ev) => setHeir(h.key, { guardian: ev.target.value })} />
-                        {err("guardianName") ? <small className="field-error">{err("guardianName")}</small> : <small>{t("payees.minorNote")}</small>}
+                        <input id={id("guardian")} value={h.guardian} maxLength={120} onChange={(ev) => setHeir(h.key, { guardian: ev.target.value })} {...invalid(id("guardian"), err("guardianName"))} />
+                        {err("guardianName") ? <small className="field-error" id={`${id("guardian")}-err`}>{err("guardianName")}</small> : <small>{t("payees.minorNote")}</small>}
                       </div>
                     )}
                     {methodPicker(h.key, h, (p) => setHeir(h.key, p))}
@@ -529,7 +571,10 @@ export function DeathForm({
               <button
                 type="button"
                 className="btn ghost small"
-                onClick={() => setHeirs((prev) => [...prev, blankHeir(totalBp < 10_000 ? bpToPercentInput(10_000 - totalBp) : "")])}
+                onClick={() => {
+                  const key = `heir-${nextHeir.current++}`;
+                  setHeirs((prev) => [...prev, blankHeir(key, totalBp < 10_000 ? digits(bpToPercentInput(10_000 - totalBp)) : "")]);
+                }}
               >
                 + {t("payees.addHeir")}
               </button>
@@ -546,7 +591,7 @@ export function DeathForm({
       {/* 4. Note */}
       <section className="buy-card death-step">
         <h2 className="death-step-title">
-          <span className="step-no" aria-hidden="true">4</span> {t("form.step4")}
+          <span className="step-no" aria-hidden="true">{num(4)}</span> {t("form.step4")}
         </h2>
         <div className={`field${fieldErr("note") ? " has-error" : ""}`}>
           <label htmlFor="note">{t("form.note")}</label>
@@ -561,14 +606,15 @@ export function DeathForm({
               setNote(ev.target.value);
               touch("note");
             }}
+            {...invalid("note", fieldErr("note"))}
           />
-          {fieldErr("note") && <small className="field-error">{fieldErr("note")}</small>}
+          {fieldErr("note") && <small className="field-error" id="note-err">{fieldErr("note")}</small>}
         </div>
       </section>
 
-      {formError && (
-        <p className="form-error" role="alert" key={state.attempt}>
-          {formError}
+      {(formError || issues > 0) && (
+        <p className="form-error death-summary" role="alert" key={state.attempt} ref={summaryRef} tabIndex={-1}>
+          {formError ?? t("form.errorSummary", { count: issues })}
         </p>
       )}
 

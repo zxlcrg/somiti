@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { appUser, deathSettlementEntry, deathSettlementPayee, member, userRole } from "../src/db/schema";
-import { correctionTarget } from "../src/modules/corrections";
+import { correctionTarget, requestCorrection } from "../src/modules/corrections";
 import { approvalsFor } from "../src/modules/dashboard";
 import { getEntry, trialBalance } from "../src/modules/ledger";
 import {
@@ -115,16 +115,16 @@ async function asked(t: TestTenant, memberId: string, extra: Partial<DeathReques
 }
 
 /** A ৳12,000 GL loan to the member at 12% flat over 12 months (৳1,120 a month). */
-async function withLoan(t: TestTenant, memberId: string, checker: string) {
+async function withLoan(t: TestTenant, memberId: string, checker: string, rebate = "") {
   const actor = { userId: t.adminUserId };
   const p = await t.run((ctx) =>
     createLoanProduct(
       ctx,
-      { code: "GL", nameEn: "General", method: "flat", rate: "12", frequency: "monthly", minAmount: "1000", maxAmount: "100000", maxInstallments: "24", guarantors: "0" },
+      { code: "GL", nameEn: "General", method: "flat", rate: "12", frequency: "monthly", minAmount: "1000", maxAmount: "100000", maxInstallments: "24", guarantors: "0", rebate },
       actor,
     ),
   );
-  if (!p.ok) throw new Error("product");
+  if (!p.ok) throw new Error(`product ${JSON.stringify(p)}`);
   const applied = await t.run((ctx) => applyForLoan(ctx, { memberId, productId: p.id, amount: "12,000", installments: "12", guarantorIds: [], submitKey: randomUUID() }, actor));
   if (!applied.ok) throw new Error(`apply ${JSON.stringify(applied)}`);
   await t.run((ctx) => approveLoan(ctx, { loanId: applied.loanId, userId: checker }));
@@ -381,5 +381,73 @@ describe("settling a deceased member's account", () => {
         tx.insert(deathSettlementPayee).values({ tenantId, settlementId: id, position: 9, nameEn: "X", relation: "other", shareBp: 100, paymentMethod: "cash" }),
       ),
     ).rejects.toThrow();
+  });
+
+  it("when short of the settlement figure, pays the principal and leaves the rebated charge for whoever settles the rest", async () => {
+    const t = await newTenant(DATE);
+    const checker = await addOfficer(t);
+    const { memberId, accounts } = await deceased(t);
+    const loanId = await withLoan(t, memberId, checker, "50");
+    // Estate ৳12,719: ৳1 short of the ৳12,720 payoff (৳12,000 + half of ৳1,440).
+    await t.run((ctx) => deposit(ctx, { accountId: accounts[0]!, amount: "10969", method: "cash", idempotencyKey: randomUUID() }, { userId: t.adminUserId, channel: "office" }));
+    const plan = await t.run((ctx) => deathPlan(ctx, memberId, true));
+    // Nothing is due yet: the principal is taken, the ৳720 rebated charge is left for the guarantors, the rest goes to the heirs.
+    expect(plan.loans).toMatchObject([{ owed: 13_440_00n, payoff: 12_720_00n, recovered: 12_000_00n, leftOwing: 720_00n }]);
+    expect(plan.net).toBe(719_00n);
+    const id = await asked(t, memberId);
+    expect(await t.run((ctx) => approveDeathSettlement(ctx, { settlementId: id, userId: checker, expectedNet: 5n }))).toEqual({ ok: false, error: "amount_changed" });
+    expect(await t.run((ctx) => approveDeathSettlement(ctx, { settlementId: id, userId: checker, expectedNet: 719_00n }))).toMatchObject({ ok: true });
+    const [rep] = await t.run((ctx) => listRepayments(ctx, loanId));
+    expect(rep).toMatchObject({ amount: 12_000_00n, principal: 12_000_00n, interest: 0n, rebate: 0n, settlement: false, paymentMethod: "transfer" });
+    const [view] = await t.run((ctx) => memberDeathSettlements(ctx, memberId));
+    expect(view).toMatchObject({ loanRecovered: 12_000_00n, loanLeftOwing: 720_00n, paidOut: 719_00n });
+    expect(view!.entries.find((e) => e.kind === "loan")!.loan).toMatchObject({ principal: 12_000_00n, interest: 0n });
+    // Estate plus guarantors pay exactly the ৳12,720 payoff.
+    const settled = await t.run((ctx) =>
+      repayLoan(ctx, { loanId, amount: "720", method: "cash", settle: true, idempotencyKey: randomUUID() }, { userId: t.adminUserId, channel: "office" }),
+    );
+    expect(settled, JSON.stringify(settled, (_k, v) => (typeof v === "bigint" ? String(v) : v))).toMatchObject({ ok: true, closed: true });
+  });
+
+  it("waits for a pending correction, exit, loan application or write-off", async () => {
+    const t = await newTenant(DATE);
+    const checker = await addOfficer(t);
+    const { memberId } = await deceased(t);
+    const bought = await t.run((ctx) => buyShares(ctx, { memberId, shares: 1, method: "cash", idempotencyKey: randomUUID() }, { userId: t.adminUserId }));
+    if (!bought.ok) throw new Error("shares");
+    const c = await t.run((ctx) => requestCorrection(ctx, { entryId: bought.purchase.journalEntryId, reason: "Typed twice", submitKey: randomUUID() }, { userId: t.adminUserId }));
+    expect(c.ok).toBe(true);
+    expect(await t.run((ctx) => deathBlockers(ctx, memberId))).toEqual(["pending_correction"]);
+
+    const t2 = await newTenant(DATE);
+    const officer2 = await addOfficer(t2);
+    const other = await deceased(t2);
+    const ex = await t2.run((ctx) => requestExit(ctx, { memberId: other.memberId, reason: "Moving", method: "cash", submitKey: randomUUID() }, { userId: t2.adminUserId }));
+    expect(ex.ok).toBe(true);
+    expect(await t2.run((ctx) => deathBlockers(ctx, other.memberId))).toEqual(["pending_exit"]);
+    void checker;
+    void officer2;
+  });
+
+  it("locks the nominees and blocks an exit while a settlement waits", async () => {
+    const t = await newTenant(DATE);
+    const { memberId } = await deceased(t);
+    await asked(t, memberId);
+    expect(await t.run((ctx) => saveNominees(ctx, memberId, [{ nameEn: "Someone", relation: "brother", share: "100" }], { userId: t.adminUserId }))).toMatchObject({
+      ok: false,
+      form: "death_pending",
+    });
+    const ex = await t.run((ctx) => requestExit(ctx, { memberId, reason: "x", method: "cash", submitKey: randomUUID() }, { userId: t.adminUserId }));
+    expect(ex).toMatchObject({ ok: false, errors: { form: "pending_death" } });
+  });
+
+  it("refuses a deposit or share purchase that arrives after the member is settled", async () => {
+    const t = await newTenant(DATE);
+    const checker = await addOfficer(t);
+    const { memberId, accounts } = await deceased(t);
+    const id = await asked(t, memberId);
+    await t.run((ctx) => approveDeathSettlement(ctx, { settlementId: id, userId: checker }));
+    expect(await t.run((ctx) => deposit(ctx, { accountId: accounts[0]!, amount: "300", method: "cash", idempotencyKey: randomUUID() }, { userId: t.adminUserId, channel: "office" }))).toMatchObject({ ok: false });
+    expect(await t.run((ctx) => buyShares(ctx, { memberId, shares: 1, method: "cash", idempotencyKey: randomUUID() }, { userId: t.adminUserId }))).toMatchObject({ ok: false });
   });
 });

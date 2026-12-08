@@ -25,6 +25,7 @@ CREATE TABLE "death_settlement" (
 	"savings_amount" bigint,
 	"loan_recovered" bigint,
 	"paid_out" bigint,
+	"loan_left_owing" bigint,
 	"settled_on" date,
 	CONSTRAINT "death_settlement_tenant_id" UNIQUE("tenant_id","id"),
 	CONSTRAINT "death_settlement_submit_key" UNIQUE("tenant_id","submit_key"),
@@ -36,8 +37,9 @@ CREATE TABLE "death_settlement" (
           AND ("death_settlement"."settled_on" IS NULL) = ("death_settlement"."share_amount" IS NULL)
           AND ("death_settlement"."settled_on" IS NULL) = ("death_settlement"."savings_amount" IS NULL)
           AND ("death_settlement"."settled_on" IS NULL) = ("death_settlement"."loan_recovered" IS NULL)
-          AND ("death_settlement"."settled_on" IS NULL) = ("death_settlement"."paid_out" IS NULL)),
-	CONSTRAINT "death_settlement_amounts" CHECK ("death_settlement"."settled_on" IS NULL OR ("death_settlement"."share_amount" >= 0 AND "death_settlement"."savings_amount" >= 0 AND "death_settlement"."loan_recovered" >= 0 AND "death_settlement"."paid_out" >= 0
+          AND ("death_settlement"."settled_on" IS NULL) = ("death_settlement"."paid_out" IS NULL)
+          AND ("death_settlement"."settled_on" IS NULL) = ("death_settlement"."loan_left_owing" IS NULL)),
+	CONSTRAINT "death_settlement_amounts" CHECK ("death_settlement"."settled_on" IS NULL OR ("death_settlement"."share_amount" >= 0 AND "death_settlement"."savings_amount" >= 0 AND "death_settlement"."loan_recovered" >= 0 AND "death_settlement"."paid_out" >= 0 AND "death_settlement"."loan_left_owing" >= 0
           AND "death_settlement"."share_amount" + "death_settlement"."savings_amount" = "death_settlement"."loan_recovered" + "death_settlement"."paid_out")),
 	CONSTRAINT "death_settlement_death_not_after_settled" CHECK ("death_settlement"."settled_on" IS NULL OR "death_settlement"."date_of_death" <= "death_settlement"."settled_on"),
 	CONSTRAINT "death_settlement_rejected_has_note" CHECK ("death_settlement"."status" <> 'rejected' OR length(trim(coalesce("death_settlement"."decision_note", ''))) > 0),
@@ -72,6 +74,7 @@ CREATE TABLE "death_settlement_payee" (
 	"name_bn" text,
 	"relation" "nominee_relation" NOT NULL,
 	"phone" text,
+	"date_of_birth" date,
 	"minor" boolean DEFAULT false NOT NULL,
 	"guardian_name_en" text,
 	"guardian_name_bn" text,
@@ -101,7 +104,8 @@ ALTER TABLE "death_settlement_entry" ADD CONSTRAINT "death_settlement_entry_paye
 ALTER TABLE "death_settlement_entry" ADD CONSTRAINT "death_settlement_entry_journal_fk" FOREIGN KEY ("tenant_id","journal_entry_id") REFERENCES "public"."journal_entry"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "death_settlement_payee" ADD CONSTRAINT "death_settlement_payee_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "death_settlement_payee" ADD CONSTRAINT "death_settlement_payee_settlement_fk" FOREIGN KEY ("tenant_id","settlement_id") REFERENCES "public"."death_settlement"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "death_settlement_payee" ADD CONSTRAINT "death_settlement_payee_nominee_fk" FOREIGN KEY ("nominee_id") REFERENCES "public"."nominee"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "nominee" ADD CONSTRAINT "nominee_tenant_id" UNIQUE("tenant_id","id");--> statement-breakpoint
+ALTER TABLE "death_settlement_payee" ADD CONSTRAINT "death_settlement_payee_nominee_fk" FOREIGN KEY ("tenant_id","nominee_id") REFERENCES "public"."nominee"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "death_settlement_one_pending" ON "death_settlement" USING btree ("tenant_id","member_id") WHERE "death_settlement"."status" = 'pending';--> statement-breakpoint
 CREATE UNIQUE INDEX "death_settlement_one_approved" ON "death_settlement" USING btree ("tenant_id","member_id") WHERE "death_settlement"."status" = 'approved';--> statement-breakpoint
 CREATE INDEX "death_settlement_status" ON "death_settlement" USING btree ("tenant_id","status","created_at");--> statement-breakpoint

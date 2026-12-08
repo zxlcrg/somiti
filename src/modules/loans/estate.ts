@@ -3,7 +3,7 @@ import type { TenantTx } from "@/db/client";
 import { loan, loanProduct, loanRepayment, loanRepaymentLine, member, tenant } from "@/db/schema";
 import { recordAudit } from "@/modules/audit/log";
 import { accountIdsByKey, postEntry } from "@/modules/ledger";
-import { allocate, outstanding, settlementQuote, type SettlementLine } from "./allocate";
+import { outstanding, settlementQuote, type SettlementLine } from "./allocate";
 import { scheduleState } from "./loans";
 
 /*
@@ -75,21 +75,56 @@ export async function estateRecoveryQuote(ctx: TenantTx, loanId: string, availab
   const owed = outstanding(rows).total;
   if (owed === 0n) return null;
   const quote = settlementQuote(rows, day!.d, l.settlementRebateBp);
+  // A loan whose rebate lets off everything left has nothing to post.
+  if (quote.total === 0n) return null;
   if (quote.total <= available) {
     return { loanId, amount: quote.total, principal: quote.principal, interest: quote.interest, rebate: quote.rebate, closes: true, leftOwing: 0n, lines: quote.lines };
   }
-  const split = allocate(rows, available, l.allocation)!;
-  const principal = split.reduce((s, x) => s + x.principal, 0n);
-  const interest = split.reduce((s, x) => s + x.interest, 0n);
+  // Short of the settlement figure. In this order: installments already due
+  // (principal and charge), then the principal of the rest, then (only when
+  // the product gives no rebate) their charge. Charge not yet due is left for
+  // whoever settles the loan early, so the rebate on it isn't lost: taking it
+  // now, unrebated, would make the heirs and guarantors pay more in total
+  // than the payoff figure.
+  const today = day!.d;
+  const dueOn = new Map(rows.map((r) => [r.seq, r.dueOn]));
+  let rest = available;
+  const lines = new Map<number, SettlementLine>();
+  const take = (seq: number, part: "principal" | "interest", owing: bigint) => {
+    if (rest === 0n || owing <= 0n) return;
+    const x = rest < owing ? rest : owing;
+    rest -= x;
+    const line = lines.get(seq) ?? { seq, principal: 0n, interest: 0n, rebate: 0n };
+    line[part] += x;
+    lines.set(seq, line);
+  };
+  const due = quote.lines.filter((q) => (dueOn.get(q.seq) ?? today) <= today);
+  const later = quote.lines.filter((q) => (dueOn.get(q.seq) ?? today) > today);
+  for (const q of due) {
+    take(q.seq, "principal", q.principal);
+    take(q.seq, "interest", q.interest);
+  }
+  for (const q of later) take(q.seq, "principal", q.principal);
+  if (l.settlementRebateBp === 0) for (const q of later) take(q.seq, "interest", q.interest);
+  const amount = available - rest;
+  if (amount === 0n) return null;
+  const split = [...lines.values()].sort((x, y) => x.seq - y.seq);
+  const principal = split.reduce((sum, x) => sum + x.principal, 0n);
+  const interest = split.reduce((sum, x) => sum + x.interest, 0n);
+  // What would settle the loan today once this is taken.
+  const after = rows.map((r) => {
+    const x = lines.get(r.seq);
+    return x ? { ...r, paidPrincipal: r.paidPrincipal + x.principal, paidInterest: r.paidInterest + x.interest } : r;
+  });
   return {
     loanId,
-    amount: available,
+    amount,
     principal,
     interest,
     rebate: 0n,
     closes: false,
-    leftOwing: owed - available,
-    lines: split.map((x) => ({ ...x, rebate: 0n })),
+    leftOwing: settlementQuote(after, today, l.settlementRebateBp).total,
+    lines: split,
   };
 }
 
@@ -121,7 +156,7 @@ export async function recoverFromEstate(
     idempotencyKey: `death_settlement:${opts.settlementId}:loan:${l!.id}`,
     device: opts.device,
     lines: [
-      { accountId: acc.deceased_payable, debit: r.amount },
+      { accountId: acc.deceased_payable, debit: r.amount, memberId: l!.memberId },
       ...(r.principal > 0n ? [{ accountId: acc.loans_receivable, credit: r.principal, memberId: l!.memberId }] : []),
       ...(r.interest > 0n ? [{ accountId: acc.interest_income, credit: r.interest, memberId: l!.memberId }] : []),
     ],

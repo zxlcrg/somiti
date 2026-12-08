@@ -8,7 +8,7 @@ import { getCurrentUser } from "../../../auth";
 
 export interface NomineesState {
   rows?: Record<number, NomineeRowErrors>;
-  form?: "shares_total" | "too_many" | "member_inactive" | "not_found" | "server" | "forbidden";
+  form?: "shares_total" | "too_many" | "member_inactive" | "not_found" | "death_pending" | "server" | "forbidden";
   totalBp?: number;
   /** Bumps on every failed save, so the page can re-run its error animation. */
   attempt?: number;

@@ -122,8 +122,16 @@ async function decide(
   redirect(`/members/${memberId}?death=${outcome}#death-title`);
 }
 
-export async function approveDeathAction(memberId: string, settlementId: string, prev: DeathDecisionState): Promise<DeathDecisionState> {
-  return decide(memberId, prev, "approved", (ctx, userId, device) => approveDeathSettlement(ctx, { settlementId, userId, device }));
+export async function approveDeathAction(
+  memberId: string,
+  settlementId: string,
+  expectedNet: string,
+  prev: DeathDecisionState,
+): Promise<DeathDecisionState> {
+  const net = /^-?\d{1,15}$/.test(expectedNet) ? BigInt(expectedNet) : undefined;
+  return decide(memberId, prev, "approved", (ctx, userId, device) =>
+    approveDeathSettlement(ctx, { settlementId, userId, device, expectedNet: net }),
+  );
 }
 
 export async function rejectDeathAction(memberId: string, settlementId: string, prev: DeathDecisionState, form: FormData): Promise<DeathDecisionState> {

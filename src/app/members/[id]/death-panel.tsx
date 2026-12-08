@@ -79,7 +79,7 @@ export async function DeathPanel({
                 <strong>{primaryName(p, locale)}</strong>
                 <small className="muted">
                   {tNominees(`relations.${p.relation}`)} · {formatPercentBp(p.shareBp, locale)}
-                  {guardian ? ` · ${t("payees.guardian")}: ${guardian}` : ""}
+                  {guardian ? ` · ${t("payees.receivedBy", { name: guardian })}` : ""}
                 </small>
                 <small className="muted">
                   {METHOD_ICON[p.paymentMethod]} {tShares(`methods.${p.paymentMethod}`)}
@@ -88,7 +88,7 @@ export async function DeathPanel({
                 </small>
               </span>
               <span className="death-gets">
-                <small>{p.paid ? t("payees.got") : t("payees.gets")}</small>
+                <small>{p.paid ? t("payees.paidOut") : t("payees.gets")}</small>
                 <strong>{amount === null ? "—" : taka(amount)}</strong>
               </span>
             </header>
@@ -97,6 +97,9 @@ export async function DeathPanel({
       })}
     </ol>
   );
+
+  const hadLoans = (s: DeathSettlementView) =>
+    s.status === "approved" ? s.entries.some((e) => e.kind === "loan") || (s.loanLeftOwing ?? 0n) > 0n : (plan?.loans.length ?? 0) > 0;
 
   const facts = (s: DeathSettlementView) => (
     <dl className="exit-facts">
@@ -117,10 +120,20 @@ export async function DeathPanel({
           <dd>{s.heirshipRef}</dd>
         </div>
       )}
-      <div>
-        <dt>{t("facts.loans")}</dt>
-        <dd>{s.recoverLoans ? t("facts.recoverYes") : t("facts.recoverNo")}</dd>
-      </div>
+      {hadLoans(s) && (
+        <div>
+          <dt>{t("facts.loans")}</dt>
+          <dd>
+            {s.status === "approved"
+              ? s.recoverLoans
+                ? t("facts.recoverDone")
+                : t("facts.recoverNoDone")
+              : s.recoverLoans
+                ? t("facts.recoverYes")
+                : t("facts.recoverNo")}
+          </dd>
+        </div>
+      )}
       {s.note && (
         <div>
           <dt>{t("facts.note")}</dt>
@@ -179,6 +192,26 @@ export async function DeathPanel({
               <strong>{taka(approved.paidOut ?? 0n)}</strong>
             </div>
           </div>
+          {approved.entries.some((e) => e.loan) && (
+            <ul className="settlement-lines death-loan-lines">
+              {approved.entries
+                .filter((e) => e.loan)
+                .map((e) => (
+                  <li key={String(e.entryNo)}>
+                    <span aria-hidden="true">📝</span>
+                    <span>
+                      <Link href={`/loans/${e.loan!.id}`}>{t("sum.loan", { code: e.loan!.code, no: num(e.loan!.no) })}</Link>
+                      <small className="muted">
+                        {" "}
+                        · {t("sum.loanSplit", { principal: taka(e.loan!.principal), charge: taka(e.loan!.interest) })} · {t("voucher", { no: num(e.entryNo) })}
+                      </small>
+                    </span>
+                    <strong className="minus">− {taka(e.amount)}</strong>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {(approved.loanLeftOwing ?? 0n) > 0n && <p className="death-warn small">⚠ {t("sum.leftOwingDone", { amount: taka(approved.loanLeftOwing!) })}</p>}
           {payeeList(approved, null)}
           {approved.paidOut === 0n && <p className="muted small">{t("notPaid")}</p>}
         </>
@@ -196,17 +229,28 @@ export async function DeathPanel({
           {facts(pending)}
           {plan && (
             <ul className="settlement-lines">
-              <li>
-                <span aria-hidden="true">🪙</span>
-                <span>{t("sum.gross")}</span>
-                <strong>{taka(plan.gross)}</strong>
-              </li>
+              {plan.shares.amount > 0n && (
+                <li>
+                  <span aria-hidden="true">🪙</span>
+                  <span>{t("sum.shares", { count: plan.shares.count })}</span>
+                  <strong>{taka(plan.shares.amount)}</strong>
+                </li>
+              )}
+              {plan.savings
+                .filter((a) => a.balance > 0n)
+                .map((a) => (
+                  <li key={a.accountId}>
+                    <span aria-hidden="true">🏦</span>
+                    <span>{t("sum.account", { code: a.productCode, no: num(a.accountNo) })}</span>
+                    <strong>{taka(a.balance)}</strong>
+                  </li>
+                ))}
               {plan.loans
                 .filter((l) => l.recovered > 0n)
                 .map((l) => (
                   <li key={l.loanId}>
                     <span aria-hidden="true">📝</span>
-                    <span>{t("sum.loan", { code: l.productCode, no: l.loanNo })}</span>
+                    <span>{t("sum.loan", { code: l.productCode, no: num(l.loanNo) })}</span>
                     <strong className="minus">− {taka(l.recovered)}</strong>
                   </li>
                 ))}
@@ -221,7 +265,7 @@ export async function DeathPanel({
             .filter((l) => l.leftOwing > 0n)
             .map((l) => (
               <p key={l.loanId} className="death-warn small">
-                ⚠ {t("sum.leftOwing", { no: l.loanNo, amount: taka(l.leftOwing) })}
+                ⚠ {t("sum.leftOwing", { no: num(l.loanNo), amount: taka(l.leftOwing) })}
               </p>
             ))}
           {payeeList(pending, pendingAmounts)}
@@ -238,6 +282,12 @@ export async function DeathPanel({
               settlementId={pending.id}
               isRequester={pending.requestedBy.id === userId}
               amountLabel={plan && plan.net > 0n ? taka(plan.net) : null}
+              expectedNet={plan ? String(plan.net) : ""}
+              payees={pending.payees.map((p, i) => ({
+                name: primaryName(p, locale),
+                amount: pendingAmounts ? taka(pendingAmounts[i]!) : "—",
+                how: `${tShares(`methods.${p.paymentMethod}`)}${p.paymentRef ? ` · ${p.paymentRef}` : ""}`,
+              }))}
             />
           )}
         </div>

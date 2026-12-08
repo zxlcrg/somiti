@@ -464,8 +464,10 @@
         "too_many": "A member can have at most 10 nominees.",
         "member_inactive": "Nominees can only be changed while the member is active.",
         "not_found": "This member could not be found.",
-        "server": "Something went wrong on our side. Please try again."
-      }
+        "server": "Something went wrong on our side. Please try again.",
+        "death_pending": "A death settlement is waiting for approval; nominees can't change until it is decided."
+      },
+      "subtitleDeceased": "{name} has died. These were the nominees on record."
     },
     "photo": {
       "change": "Change photo",
@@ -562,7 +564,8 @@
       },
       "opening": "Opening holding",
       "openingEntry": "Opening entry #{no}",
-      "refund": "Refunded on exit"
+      "refund": "Refunded on exit",
+      "refundEstate": "Paid to the estate"
     },
     "exit": {
       "title": "Leaving the somiti",
@@ -715,13 +718,13 @@
     },
     "death": {
       "title": "Death settlement",
-      "intro": "If this member has died, record it here. After a second officer approves, their savings and shares are paid to their nominees.",
+      "intro": "If this member has died, record it here. After a second officer approves, their savings and shares are paid to their nominees, or to the legal heirs if there are no nominees.",
       "start": "Record death",
       "pendingTitle": "Death settlement waiting for approval",
       "pendingBody": "{who} recorded on {date} that {name} has died. Another officer must check the papers and approve.",
       "doneTitle": "{name} has died · settled",
       "doneBody": "Approved by {who} on {date}.",
-      "checkPapers": "Before approving, look at the death certificate and each payee's NID.",
+      "checkPapers": "Before approving, look at the proof of death and each payee's NID.",
       "selfNote": "You recorded this. Another officer must approve it.",
       "approve": "Approve and pay {amount}",
       "approveNothing": "Approve (nothing to pay)",
@@ -742,7 +745,7 @@
       },
       "notices": {
         "requested": "Sent for approval. Another officer will check and approve it.",
-        "approved": "Approved and recorded. Hand over each payment and get the receiver's signature.",
+        "approved": "Approved and recorded in the books. Now hand each person their money and take their signature.",
         "rejected": "The request was rejected. Nothing was paid.",
         "cancelled": "Your request was withdrawn. Nothing was paid."
       },
@@ -754,7 +757,9 @@
         "recoverYes": "Taken from the estate first",
         "recoverNo": "Not taken; guarantors will repay",
         "note": "Note",
-        "decisionNote": "Reason"
+        "decisionNote": "Reason",
+        "recoverDone": "Taken from the estate",
+        "recoverNoDone": "Not taken; guarantors repay"
       },
       "proofs": {
         "death_certificate": "Death certificate",
@@ -771,7 +776,9 @@
         "recovered": "Taken for loans",
         "net": "Paid to nominees / heirs",
         "leftOwing": "Loan #{no} still owes {amount}. Collect it from the guarantors, or start a write-off.",
-        "nothing": "No savings or shares to pay out."
+        "nothing": "No savings or shares to pay out.",
+        "loanSplit": "Principal {principal} · service charge {charge}",
+        "leftOwingDone": "Still owed after settlement: {amount}. Collect it from the guarantors, or start a write-off."
       },
       "payees": {
         "nominees": "Paid to the nominees on record, by their shares.",
@@ -799,7 +806,9 @@
         "refBank": "Bank and account number",
         "refWallet": "bKash / Nagad number",
         "choose": "Choose",
-        "got": "Paid"
+        "paidOut": "Paid out",
+        "receivedBy": "Received by guardian {name}",
+        "heirsIntro": "Enter each heir named on the heirship (warish) certificate and their share. The shares must make 100%."
       },
       "form": {
         "title": "Record the death of {name}",
@@ -820,7 +829,8 @@
         "back": "Back",
         "blocked": "Sort these out first:",
         "guarantees": "This member is a guarantor for {loans}. Those loans will need a new guarantor; look at them after this.",
-        "estimate": "Worked out again at approval, in case money comes in before then."
+        "estimate": "Worked out again at approval, in case money comes in before then.",
+        "errorSummary": "Please fix {count, plural, one {# problem} other {# problems}} above before sending."
       },
       "blockers": {
         "not_active": "This member is no longer active.",
@@ -828,12 +838,13 @@
         "pending_exit": "An exit request is waiting. Withdraw or reject it first.",
         "loan_not_disbursed": "A loan application isn't paid out yet. Reject or cancel it first.",
         "pending_write_off": "A loan write-off is waiting for a decision. Decide it first.",
-        "negative_balance": "A savings account is below zero. Correct it first."
+        "negative_balance": "A savings account is below zero. Correct it first.",
+        "pending_correction": "A correction to one of this member's entries is waiting. Decide it first."
       },
       "errors": {
         "date_required": "Enter the date of death.",
         "invalid_date": "That date isn't valid.",
-        "future_date": "The date can't be after today's business date.",
+        "future_date": "The date can't be after today.",
         "before_admission": "The date is before the member joined.",
         "invalid_proof": "Choose the paper the family brought.",
         "ref_too_long": "Keep it to 64 characters.",
@@ -860,7 +871,6 @@
         "self_decision": "You recorded this yourself. Another officer must decide it.",
         "not_maker": "Only the officer who recorded it can withdraw it.",
         "note_required": "Write why you are rejecting it.",
-        "nothing_to_settle": "There is nothing to settle.",
         "not_active": "This member is no longer active.",
         "pending_withdrawal": "A savings withdrawal is waiting for a decision.",
         "pending_exit": "An exit request is waiting.",
@@ -870,8 +880,14 @@
         "forbidden": "Only the secretary, president or admin can do this.",
         "server": "Something went wrong. Nothing was saved; please try again.",
         "DAY_CLOSED": "Today's books are closed. Approve it on the next business day.",
-        "NO_OPEN_PERIOD": "There is no open financial year for today's date."
-      }
+        "NO_OPEN_PERIOD": "There is no open financial year for today's date.",
+        "pending_correction": "A correction to one of this member's entries is waiting. Decide it first.",
+        "amount_changed": "The amounts changed since you opened this page (money came in or went out). Look again and approve."
+      },
+      "confirmTitle": "Check once more before paying",
+      "confirmBody": "Approving records these payments in the books. It can't be undone here.",
+      "confirmApprove": "Yes, approve and pay",
+      "back": "Go back"
     }
   },
   "books": {

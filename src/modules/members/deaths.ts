@@ -37,7 +37,8 @@ import { shareHolding } from "./shares";
  *      as the last share and passbook lines, method "transfer";
  *   2. if the request says so, recovers each running loan from that, oldest
  *      first (loans/estate.ts): closed at its early-settlement figure when
- *      the estate covers it, otherwise paid down as far as it goes;
+ *      the estate covers it, otherwise paid down (what is due, then the
+ *      principal) and left for the guarantors to settle;
  *   3. pays what is left to the payees by their shares (Dr the payable
  *      account, Cr cash, bank or wallet), one voucher each;
  *   4. closes the savings accounts and marks the member deceased.
@@ -127,7 +128,7 @@ export async function deathPlan(ctx: TenantTx, memberId: string, recoverLoans: b
       owed: l.owed,
       payoff: l.payoff,
       recovered: r?.amount ?? 0n,
-      leftOwing: r ? r.leftOwing : l.owed,
+      leftOwing: r ? r.leftOwing : l.payoff,
     });
   }
   const recovered = gross - available;
@@ -140,6 +141,7 @@ export type DeathBlocker =
   | "pending_exit"
   | "loan_not_disbursed"
   | "pending_write_off"
+  | "pending_correction"
   | "negative_balance";
 
 /** What has to be sorted out before a death settlement can go through. */
@@ -170,6 +172,12 @@ export async function deathBlockers(ctx: TenantTx, memberId: string): Promise<De
     .innerJoin(loan, and(eq(loan.tenantId, loanWriteOff.tenantId), eq(loan.id, loanWriteOff.loanId)))
     .where(and(eq(loanWriteOff.tenantId, tenantId), eq(loan.memberId, memberId), eq(loanWriteOff.status, "pending")));
   if ((writeOff?.n ?? 0) > 0) blockers.push("pending_write_off");
+  // A correction waiting on one of the member's entries would be paid out, then could never be decided.
+  const corrections = await tx.execute<{ n: number }>(sql`
+    select count(*)::int as n from entry_correction c
+     where c.tenant_id = ${tenantId} and c.status = 'pending'
+       and exists (select 1 from journal_line jl where jl.tenant_id = c.tenant_id and jl.entry_id = c.entry_id and jl.member_id = ${memberId})`);
+  if ((corrections.rows[0]?.n ?? 0) > 0) blockers.push("pending_correction");
   const accounts = await memberAccounts(ctx, memberId);
   if (accounts.some((a) => a.status === "active" && a.balance < 0n)) blockers.push("negative_balance");
   return blockers;
@@ -279,6 +287,7 @@ export async function requestDeathSettlement(
   actor: { userId: string; device?: string },
 ): Promise<DeathRequestResult> {
   const { tx, tenantId } = ctx;
+  if (!input.submitKey?.trim()) return { ok: false, errors: { form: "not_found" } };
   const [earlier] = await tx
     .select({ id: deathSettlement.id, memberId: deathSettlement.memberId })
     .from(deathSettlement)
@@ -342,6 +351,7 @@ export async function requestDeathSettlement(
             nameBn: n.nameBn,
             relation: n.relation,
             phone: n.phone,
+            dateOfBirth: n.dateOfBirth,
             minor,
             guardianNameEn: minor ? guardianEn : null,
             guardianNameBn: minor ? guardianBn : null,
@@ -455,9 +465,11 @@ export interface DeathDecision {
   settlementId: string;
   userId: string;
   device?: string;
+  /** What the approving officer saw as the payout; refused if it changed since. */
+  expectedNet?: bigint;
 }
 
-export type DeathDecisionError = "not_found" | "decided" | "self_decision" | "not_maker" | "note_required" | "nothing_to_settle" | DeathBlocker;
+export type DeathDecisionError = "not_found" | "decided" | "self_decision" | "not_maker" | "note_required" | "amount_changed" | DeathBlocker;
 
 export type DeathDecisionResult =
   | { ok: true; settled?: { gross: bigint; recovered: bigint; paidOut: bigint; entryNos: bigint[] } }
@@ -482,10 +494,16 @@ export async function approveDeathSettlement(ctx: TenantTx, d: DeathDecision): P
   if (s.requestedBy === d.userId) return { ok: false, error: "self_decision" };
   const m = (await lockMember(ctx, s.memberId))!;
   await lockLoansOf(ctx, s.memberId);
+  // Deposits, withdrawals and corrections take this lock per account; holding
+  // it means none of them lands in an account this approval is closing.
+  for (const a of await memberAccounts(ctx, s.memberId)) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`savings_withdrawal:${tenantId}:${a.id}`}))`);
+  }
   const blockers = await deathBlockers(ctx, s.memberId);
   if (blockers.length) return { ok: false, error: blockers[0]!, blockers };
 
   const plan = await deathPlan(ctx, s.memberId, s.recoverLoans);
+  if (d.expectedNet !== undefined && d.expectedNet !== plan.net) return { ok: false, error: "amount_changed" };
   const payees = await tx
     .select()
     .from(deathSettlementPayee)
@@ -504,6 +522,7 @@ export async function approveDeathSettlement(ctx: TenantTx, d: DeathDecision): P
       savingsAmount: plan.savingsTotal,
       loanRecovered: plan.recovered,
       paidOut: plan.net,
+      loanLeftOwing: plan.loans.reduce((sum, l) => sum + l.leftOwing, 0n),
       settledOn: today,
     })
     .where(and(eq(deathSettlement.tenantId, tenantId), eq(deathSettlement.id, s.id)));
@@ -526,7 +545,7 @@ export async function approveDeathSettlement(ctx: TenantTx, d: DeathDecision): P
       device: d.device,
       lines: [
         { accountId: acc.share_capital, debit: plan.shares.amount, memberId: s.memberId },
-        { accountId: acc.deceased_payable, credit: plan.shares.amount },
+        { accountId: acc.deceased_payable, credit: plan.shares.amount, memberId: s.memberId },
       ],
     });
     const price = plan.shares.count > 0 ? plan.shares.amount / BigInt(plan.shares.count) : plan.shares.amount;
@@ -556,7 +575,7 @@ export async function approveDeathSettlement(ctx: TenantTx, d: DeathDecision): P
       device: d.device,
       lines: [
         { accountId: acc.member_savings, debit: a.balance, memberId: s.memberId, savingsAccountId: a.accountId },
-        { accountId: acc.deceased_payable, credit: a.balance },
+        { accountId: acc.deceased_payable, credit: a.balance, memberId: s.memberId },
       ],
     });
     await tx.insert(savingsTransaction).values({
@@ -597,7 +616,7 @@ export async function approveDeathSettlement(ctx: TenantTx, d: DeathDecision): P
       idempotencyKey: `death_settlement:${s.id}:payee:${p.id}`,
       device: d.device,
       lines: [
-        { accountId: acc.deceased_payable, debit: amount },
+        { accountId: acc.deceased_payable, debit: amount, memberId: s.memberId },
         { accountId: acc[payKey], credit: amount },
       ],
     });
@@ -710,11 +729,18 @@ export interface DeathSettlementView {
   savingsAmount: bigint | null;
   loanRecovered: bigint | null;
   paidOut: bigint | null;
+  loanLeftOwing: bigint | null;
   requestedBy: UserRef;
   decidedBy: UserRef | null;
   payees: DeathPayeeView[];
   /** Every voucher approval posted, oldest first, with what it was for. */
-  entries: { kind: "shares" | "savings" | "loan" | "payee"; amount: bigint; entryNo: bigint; loanNo: number | null }[];
+  entries: {
+    kind: "shares" | "savings" | "loan" | "payee";
+    amount: bigint;
+    entryNo: bigint;
+    /** For a loan recovered: which loan, and how it split into principal and charge. */
+    loan: { id: string; no: number; code: string; principal: bigint; interest: bigint } | null;
+  }[];
 }
 
 function userName(col: "requested_by" | "decided_by", lang: "en" | "bn") {
@@ -744,11 +770,25 @@ export async function memberDeathSettlements(ctx: TenantTx, memberId: string): P
     .where(and(eq(deathSettlementPayee.tenantId, tenantId), inArray(deathSettlementPayee.settlementId, ids)))
     .orderBy(asc(deathSettlementPayee.position));
   // Journal tables are read through SQL: only the ledger module touches them in code.
-  const entries = await tx.execute<{ settlement_id: string; kind: "shares" | "savings" | "loan" | "payee"; amount: string; entry_no: string; payee_id: string | null; loan_no: number | null }>(sql`
+  const entries = await tx.execute<{
+    settlement_id: string;
+    kind: "shares" | "savings" | "loan" | "payee";
+    amount: string;
+    entry_no: string;
+    payee_id: string | null;
+    loan_id: string | null;
+    loan_no: number | null;
+    loan_code: string | null;
+    principal: string | null;
+    interest: string | null;
+  }>(sql`
     select e.settlement_id, e.kind::text as kind, e.amount::text, je.entry_no::text, e.payee_id,
-           (select l.loan_no from loan l where l.tenant_id = e.tenant_id and l.id = e.loan_id) as loan_no
+           e.loan_id, l.loan_no, lp.code as loan_code, r.principal::text, r.interest::text
       from death_settlement_entry e
       join journal_entry je on je.tenant_id = e.tenant_id and je.id = e.journal_entry_id
+      left join loan l on l.tenant_id = e.tenant_id and l.id = e.loan_id
+      left join loan_product lp on lp.tenant_id = l.tenant_id and lp.id = l.product_id
+      left join loan_repayment r on r.tenant_id = e.tenant_id and r.journal_entry_id = e.journal_entry_id
      where e.tenant_id = ${tenantId} and e.settlement_id in (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})
      order by je.entry_no`);
   return rows.map(({ s, ...r }) => {
@@ -772,6 +812,7 @@ export async function memberDeathSettlements(ctx: TenantTx, memberId: string): P
       savingsAmount: s.savingsAmount,
       loanRecovered: s.loanRecovered,
       paidOut: s.paidOut,
+      loanLeftOwing: s.loanLeftOwing,
       requestedBy: { id: s.requestedBy, nameEn: r.requestedEn, nameBn: r.requestedBn },
       decidedBy: s.decidedBy ? { id: s.decidedBy, nameEn: r.decidedEn, nameBn: r.decidedBn } : null,
       payees: payees
@@ -795,7 +836,14 @@ export async function memberDeathSettlements(ctx: TenantTx, memberId: string): P
             paid: e ? { amount: BigInt(e.amount), entryNo: BigInt(e.entry_no) } : null,
           };
         }),
-      entries: mine.map((e) => ({ kind: e.kind, amount: BigInt(e.amount), entryNo: BigInt(e.entry_no), loanNo: e.loan_no })),
+      entries: mine.map((e) => ({
+        kind: e.kind,
+        amount: BigInt(e.amount),
+        entryNo: BigInt(e.entry_no),
+        loan: e.loan_id
+          ? { id: e.loan_id, no: e.loan_no!, code: e.loan_code!, principal: BigInt(e.principal ?? 0), interest: BigInt(e.interest ?? 0) }
+          : null,
+      })),
     };
   });
 }

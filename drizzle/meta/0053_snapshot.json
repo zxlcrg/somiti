@@ -1,6 +1,6 @@
 {
-  "id": "eed5abba-bc88-45a8-b679-0228634ce542",
-  "prevId": "6c1a140e-2fad-4669-9931-7fe1937fd9b5",
+  "id": "b3801891-b1d6-4828-a650-dacd262954a3",
+  "prevId": "b14b16af-91e2-4d00-a936-3b7989bd77c0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2801,7 +2801,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "nominee_tenant_id": {
+          "name": "nominee_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "nominee_has_name": {
@@ -4653,6 +4662,21 @@
           "notNull": true,
           "default": 0
         },
+        "charge_label": {
+          "name": "charge_label",
+          "type": "loan_charge_label",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'service_charge'"
+        },
+        "product_revision": {
+          "name": "product_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "purpose": {
           "name": "purpose",
           "type": "text",
@@ -4817,6 +4841,33 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "loan_by_product": {
+          "name": "loan_by_product",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5525,6 +5576,13 @@
           "notNull": true,
           "default": true
         },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -5626,6 +5684,260 @@
         "loan_product_guarantors": {
           "name": "loan_product_guarantors",
           "value": "\"loan_product\".\"guarantors\" BETWEEN 0 AND 3"
+        },
+        "loan_product_revision_not_negative": {
+          "name": "loan_product_revision_not_negative",
+          "value": "\"loan_product\".\"revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.loan_product_edit": {
+      "name": "loan_product_edit",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_by": {
+          "name": "changed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device": {
+          "name": "device",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "loan_product_edit_tenant_changed_at": {
+          "name": "loan_product_edit_tenant_changed_at",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "changed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "loan_product_edit_tenant_id_tenant_id_fk": {
+          "name": "loan_product_edit_tenant_id_tenant_id_fk",
+          "tableFrom": "loan_product_edit",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loan_product_edit_product_fk": {
+          "name": "loan_product_edit_product_fk",
+          "tableFrom": "loan_product_edit",
+          "tableTo": "loan_product",
+          "columnsFrom": [
+            "tenant_id",
+            "product_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loan_product_edit_changed_by_fk": {
+          "name": "loan_product_edit_changed_by_fk",
+          "tableFrom": "loan_product_edit",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "tenant_id",
+            "changed_by"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "loan_product_edit_tenant_id_id": {
+          "name": "loan_product_edit_tenant_id_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "id"
+          ]
+        },
+        "loan_product_edit_product_revision": {
+          "name": "loan_product_edit_product_revision",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "product_id",
+            "revision"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "loan_product_edit_revision_positive": {
+          "name": "loan_product_edit_revision_positive",
+          "value": "\"loan_product_edit\".\"revision\" > 0"
+        },
+        "loan_product_edit_reason_length": {
+          "name": "loan_product_edit_reason_length",
+          "value": "char_length(\"loan_product_edit\".\"reason\") <= 500"
+        },
+        "loan_product_edit_device_length": {
+          "name": "loan_product_edit_device_length",
+          "value": "char_length(\"loan_product_edit\".\"device\") <= 200"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.loan_product_edit_field": {
+      "name": "loan_product_edit_field",
+      "schema": "",
+      "columns": {
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "edit_id": {
+          "name": "edit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "field": {
+          "name": "field",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "old_value": {
+          "name": "old_value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "new_value": {
+          "name": "new_value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "loan_product_edit_field_tenant_id_tenant_id_fk": {
+          "name": "loan_product_edit_field_tenant_id_tenant_id_fk",
+          "tableFrom": "loan_product_edit_field",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "loan_product_edit_field_edit_fk": {
+          "name": "loan_product_edit_field_edit_fk",
+          "tableFrom": "loan_product_edit_field",
+          "tableTo": "loan_product_edit",
+          "columnsFrom": [
+            "tenant_id",
+            "edit_id"
+          ],
+          "columnsTo": [
+            "tenant_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "loan_product_edit_field_pk": {
+          "name": "loan_product_edit_field_pk",
+          "columns": [
+            "tenant_id",
+            "edit_id",
+            "field"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "loan_product_edit_field_known": {
+          "name": "loan_product_edit_field_known",
+          "value": "\"loan_product_edit_field\".\"field\" IN ('name_en', 'name_bn', 'method', 'charge_label', 'rate_bp', 'frequency', 'min_amount', 'max_amount', 'max_installments', 'processing_fee_bp', 'allocation', 'late_fine', 'settlement_rebate_bp', 'guarantors', 'active')"
+        },
+        "loan_product_edit_field_changed": {
+          "name": "loan_product_edit_field_changed",
+          "value": "\"loan_product_edit_field\".\"old_value\" IS DISTINCT FROM \"loan_product_edit_field\".\"new_value\""
         }
       },
       "isRLSEnabled": false
@@ -7387,6 +7699,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "loan_left_owing": {
+          "name": "loan_left_owing",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "settled_on": {
           "name": "settled_on",
           "type": "date",
@@ -7566,11 +7884,11 @@
         },
         "death_settlement_approved_amounts": {
           "name": "death_settlement_approved_amounts",
-          "value": "(\"death_settlement\".\"status\" = 'approved') = (\"death_settlement\".\"settled_on\" IS NOT NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"share_amount\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"savings_amount\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"loan_recovered\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"paid_out\" IS NULL)"
+          "value": "(\"death_settlement\".\"status\" = 'approved') = (\"death_settlement\".\"settled_on\" IS NOT NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"share_amount\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"savings_amount\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"loan_recovered\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"paid_out\" IS NULL)\n          AND (\"death_settlement\".\"settled_on\" IS NULL) = (\"death_settlement\".\"loan_left_owing\" IS NULL)"
         },
         "death_settlement_amounts": {
           "name": "death_settlement_amounts",
-          "value": "\"death_settlement\".\"settled_on\" IS NULL OR (\"death_settlement\".\"share_amount\" >= 0 AND \"death_settlement\".\"savings_amount\" >= 0 AND \"death_settlement\".\"loan_recovered\" >= 0 AND \"death_settlement\".\"paid_out\" >= 0\n          AND \"death_settlement\".\"share_amount\" + \"death_settlement\".\"savings_amount\" = \"death_settlement\".\"loan_recovered\" + \"death_settlement\".\"paid_out\")"
+          "value": "\"death_settlement\".\"settled_on\" IS NULL OR (\"death_settlement\".\"share_amount\" >= 0 AND \"death_settlement\".\"savings_amount\" >= 0 AND \"death_settlement\".\"loan_recovered\" >= 0 AND \"death_settlement\".\"paid_out\" >= 0 AND \"death_settlement\".\"loan_left_owing\" >= 0\n          AND \"death_settlement\".\"share_amount\" + \"death_settlement\".\"savings_amount\" = \"death_settlement\".\"loan_recovered\" + \"death_settlement\".\"paid_out\")"
         },
         "death_settlement_death_not_after_settled": {
           "name": "death_settlement_death_not_after_settled",
@@ -7849,6 +8167,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "date_of_birth": {
+          "name": "date_of_birth",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "minor": {
           "name": "minor",
           "type": "boolean",
@@ -7923,9 +8247,11 @@
           "tableFrom": "death_settlement_payee",
           "tableTo": "nominee",
           "columnsFrom": [
+            "tenant_id",
             "nominee_id"
           ],
           "columnsTo": [
+            "tenant_id",
             "id"
           ],
           "onDelete": "no action",

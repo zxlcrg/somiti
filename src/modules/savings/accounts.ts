@@ -331,6 +331,14 @@ export async function deposit(
   };
   // Deposits to one account take turns, so two can't both pay (and be fined for) the same installment.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`savings_withdrawal:${tenantId}:${input.accountId}`}))`);
+  // Checked again under the lock: an exit or death settlement may have closed
+  // the account while this deposit waited for it.
+  const [still] = await tx
+    .select({ status: savingsAccount.status, memberStatus: member.status })
+    .from(savingsAccount)
+    .innerJoin(member, and(eq(member.tenantId, savingsAccount.tenantId), eq(member.id, savingsAccount.memberId)))
+    .where(and(eq(savingsAccount.tenantId, tenantId), eq(savingsAccount.id, input.accountId)))
+    .for("share", { of: member });
   // A form that already went through returns its deposit before the fine is
   // worked out again: the first deposit has since changed what is overdue.
   const [prior] = await tx
@@ -342,6 +350,8 @@ export async function deposit(
     const earlier = await find(prior.entryId);
     if (earlier) return { ok: true, deposit: earlier, replayed: true };
   }
+  if (still?.status !== "active") return { ok: false, errors: { form: "account_closed" } };
+  if (still?.memberStatus !== "active") return { ok: false, errors: { form: "member_inactive" } };
 
   const view = (await accountRows(ctx, and(eq(savingsAccount.tenantId, tenantId), eq(savingsAccount.id, input.accountId))))[0]!;
   const late = lateFineFor(view, amount!);

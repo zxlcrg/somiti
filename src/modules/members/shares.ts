@@ -127,7 +127,9 @@ export async function buyShares(
   const [owner] = await tx
     .select({ status: member.status, branchId: member.branchId, memberNo: member.memberNo })
     .from(member)
-    .where(and(eq(member.tenantId, tenantId), eq(member.id, input.memberId)));
+    .where(and(eq(member.tenantId, tenantId), eq(member.id, input.memberId)))
+    // Waits for an exit or death settlement in progress, then sees its outcome.
+    .for("share");
   if (!owner) return { ok: false, errors: { form: "not_found" } };
   if (owner.status !== "active") return { ok: false, errors: { form: "member_inactive" } };
 

@@ -51,6 +51,12 @@ BEGIN
                   WHERE s.tenant_id = NEW.tenant_id AND s.id = NEW.settlement_id AND s.status = 'pending') THEN
     RAISE EXCEPTION 'death settlement % is not pending; its payees are fixed', NEW.settlement_id USING ERRCODE = 'SM023';
   END IF;
+  -- A nominee paid must be one of this member's own.
+  IF NEW.nominee_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM nominee n JOIN death_settlement s ON s.tenant_id = n.tenant_id AND s.member_id = n.member_id
+        WHERE n.tenant_id = NEW.tenant_id AND n.id = NEW.nominee_id AND s.id = NEW.settlement_id) THEN
+    RAISE EXCEPTION 'nominee % is not a nominee of the deceased member', NEW.nominee_id USING ERRCODE = 'SM023';
+  END IF;
   RETURN NEW;
 END
 $$;
@@ -156,7 +162,7 @@ CREATE POLICY tenant_isolation ON death_settlement_entry
 
 GRANT SELECT, INSERT ON death_settlement, death_settlement_payee, death_settlement_entry TO somiti_app;
 --> statement-breakpoint
-GRANT UPDATE (status, decided_by, decided_at, decision_note, share_amount, savings_amount, loan_recovered, paid_out, settled_on)
+GRANT UPDATE (status, decided_by, decided_at, decision_note, share_amount, savings_amount, loan_recovered, paid_out, loan_left_owing, settled_on)
   ON death_settlement TO somiti_app;
 --> statement-breakpoint
 

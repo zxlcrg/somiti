@@ -98,7 +98,7 @@ export async function SharesPanel({
                 <span className="share-history-amount">
                   {x.reversed && <span className="chip">{t("reversed")}</span>}
                   {canCorrect && !x.reversed && x.kind === "purchase" && <CorrectLink entryId={x.journalEntryId} />}
-                  {x.kind === "refund" && <span className="chip">{t("refund")}</span>}
+                  {x.kind === "refund" && <span className="chip">{x.paymentMethod === "transfer" ? t("refundEstate") : t("refund")}</span>}
                   {x.kind === "refund" ? `−${taka(x.amount)}` : taka(x.amount)}
                 </span>
               </li>

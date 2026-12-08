@@ -14,6 +14,7 @@ export async function NomineesPanel({
   memberName,
   locale,
   canEdit,
+  deceased = false,
   notice,
 }: {
   nominees: NomineeView[];
@@ -21,6 +22,8 @@ export async function NomineesPanel({
   memberName: string;
   locale: Locale;
   canEdit: boolean;
+  /** The member has died: the nominees are a record now, not a wish. */
+  deceased?: boolean;
   notice?: "saved" | "unchanged";
 }) {
   const t = await getTranslations("members.nominees");
@@ -33,7 +36,7 @@ export async function NomineesPanel({
       <header className="nominees-head">
         <div>
           <h2 id="nominees-title">{t("title")}</h2>
-          <p className="muted">{t("subtitle", { name: memberName })}</p>
+          <p className="muted">{deceased ? t("subtitleDeceased", { name: memberName }) : t("subtitle", { name: memberName })}</p>
         </div>
         {canEdit && nominees.length > 0 && (
           <Link href={editHref} className="btn ghost small">
@@ -52,7 +55,7 @@ export async function NomineesPanel({
         <div className="nominees-empty">
           <div className="share-bar empty" aria-hidden="true" />
           <strong>{t("none")}</strong>
-          <p className="muted">{t("noneBody")}</p>
+          {!deceased && <p className="muted">{t("noneBody")}</p>}
           {canEdit && (
             <Link href={editHref} className="btn primary small">
               ＋ {t("add")}
