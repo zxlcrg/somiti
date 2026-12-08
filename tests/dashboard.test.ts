@@ -118,7 +118,8 @@ describe("dashboard", () => {
     expect(await set("2000000000")).toEqual({ ok: false, error: "too_large" });
     expect(await set(" ")).toEqual({ ok: true, target: null });
     const audit = await t.run(({ tx, tenantId }) =>
-      tx.select({ after: auditLog.after }).from(auditLog).where(and(eq(auditLog.tenantId, tenantId), eq(auditLog.action, "somiti.collection_target"))),
+      tx.select({ after: auditLog.after }).from(auditLog).where(and(eq(auditLog.tenantId, tenantId), eq(auditLog.action, "somiti.collection_target")))
+        .orderBy(auditLog.at),
     );
     expect(audit.map((a) => a.after)).toEqual([{ target: "5000000" }, { target: null }]);
   });

@@ -258,7 +258,8 @@
         "disburse": "Loan to pay out",
         "voucher": "Voucher",
         "withdrawal": "Savings withdrawal",
-        "exit": "Member exit"
+        "exit": "Member exit",
+        "death": "Death settlement"
       }
     },
     "collect": {
@@ -463,8 +464,11 @@
         "too_many": "A member can have at most 10 nominees.",
         "member_inactive": "Nominees can only be changed while the member is active.",
         "not_found": "This member could not be found.",
-        "server": "Something went wrong on our side. Please try again."
-      }
+        "server": "Something went wrong on our side. Please try again.",
+        "death_pending": "A death settlement is waiting for approval; nominees can't change until it is decided."
+      },
+      "subtitleDeceased": "{name} has died. These were the nominees on record.",
+      "noneDeceased": "No nominees were on record."
     },
     "photo": {
       "change": "Change photo",
@@ -515,7 +519,8 @@
       "methods": {
         "cash": "Cash",
         "bank": "Bank",
-        "mobile_wallet": "bKash / Nagad"
+        "mobile_wallet": "bKash / Nagad",
+        "transfer": "Death settlement"
       },
       "accounts": {
         "cash": "Cash in hand",
@@ -560,7 +565,8 @@
       },
       "opening": "Opening holding",
       "openingEntry": "Opening entry #{no}",
-      "refund": "Refunded on exit"
+      "refund": "Refunded on exit",
+      "refundEstate": "To nominees / heirs"
     },
     "exit": {
       "title": "Leaving the somiti",
@@ -602,7 +608,8 @@
         "pending_withdrawal": "A savings withdrawal is still waiting for a decision. Approve or reject it first.",
         "open_loan": "This member has a loan that is open or waiting. It must be repaid, turned down or withdrawn first.",
         "negative_balance": "A savings account is overdrawn. Sort it out before the member leaves.",
-        "guarantor": "This member stands guarantor for a loan that is open or waiting. It must be repaid, turned down or withdrawn first."
+        "guarantor": "This member stands guarantor for a loan that is open or waiting. It must be repaid, turned down or withdrawn first.",
+        "pending_death": "A death settlement is waiting for approval."
       },
       "loansNote": "Loans arrive later; once they do, a member with an unpaid loan or an active guarantee can't leave.",
       "form": {
@@ -644,7 +651,8 @@
         "DAY_CLOSED": "Today's business day is already closed.",
         "NO_OPEN_PERIOD": "There is no open fiscal year for today's date.",
         "server": "Something went wrong on our side. Nothing was paid out. Please try again.",
-        "guarantor": "This member stands guarantor for a loan that is open or waiting."
+        "guarantor": "This member stands guarantor for a loan that is open or waiting.",
+        "pending_death": "A death settlement is waiting for approval."
       }
     },
     "edit": {
@@ -708,6 +716,179 @@
       "revision": "Change {n}",
       "to": "changed to",
       "showAll": "Show older changes ({count, number})"
+    },
+    "death": {
+      "title": "Death settlement",
+      "intro": "If this member has died, record it here. After a second officer approves, their savings and shares are paid to their nominees, or to the legal heirs if there are no nominees.",
+      "start": "Record death",
+      "pendingTitle": "Death settlement waiting for approval",
+      "pendingBody": "{who} recorded on {date} that {name} has died. Another officer must check the papers and approve.",
+      "doneTitle": "{name} has died · settled",
+      "doneBody": "Approved by {who} on {date}.",
+      "checkPapers": "Before approving, look at the proof of death and each payee's NID.",
+      "selfNote": "You recorded this. Another officer must approve it.",
+      "approve": "Approve and pay {amount}",
+      "approveNothing": "Approve (nothing to pay)",
+      "reject": "Reject",
+      "rejectNote": "Why are you rejecting it?",
+      "rejectPlaceholder": "e.g. the certificate number doesn't match",
+      "confirmReject": "Reject request",
+      "keep": "Keep it",
+      "cancel": "Withdraw my request",
+      "history": "Earlier requests",
+      "voucher": "Voucher #{no}",
+      "notPaid": "Nothing left to pay",
+      "statuses": {
+        "pending": "Waiting",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Withdrawn"
+      },
+      "notices": {
+        "requested": "Sent for approval. Another officer will check and approve it.",
+        "approved": "Approved. A voucher is written for each person. Cash: hand over the amount and take a signature. bKash / Nagad or bank: send it to the number or account shown.",
+        "rejected": "The request was rejected. Nothing was paid.",
+        "cancelled": "Your request was withdrawn. Nothing was paid."
+      },
+      "facts": {
+        "dateOfDeath": "Date of death",
+        "proof": "Proof",
+        "heirship": "Heirship certificate",
+        "loans": "Loans",
+        "recoverYes": "Taken from the estate first",
+        "recoverNo": "Not taken; guarantors will repay",
+        "note": "Note",
+        "decisionNote": "Reason",
+        "recoverDone": "Taken from the estate",
+        "recoverNoDone": "Not taken; guarantors repay"
+      },
+      "proofs": {
+        "death_certificate": "Death certificate",
+        "local_certificate": "UP / ward certificate",
+        "hospital": "Hospital paper",
+        "other": "Other paper"
+      },
+      "sum": {
+        "shares": "Share capital · {count, plural, one {# share} other {# shares}}",
+        "account": "Savings · {code} #{no}",
+        "gross": "Savings and shares together",
+        "loan": "Loan {code} #{no}",
+        "loanTaken": "Taken for the loan",
+        "recovered": "Taken for loans",
+        "net": "Paid to nominees / heirs",
+        "leftOwing": "Loan #{no} still owes {amount}. Collect it from the guarantors, or start a write-off.",
+        "nothing": "No savings or shares to pay out.",
+        "loanSplit": "Principal {principal} · service charge {charge}",
+        "leftOwingDone": "Still owed after settlement: {amount}. Collect it from the guarantors, or start a write-off."
+      },
+      "payees": {
+        "nominees": "Paid to the nominees on record, by their shares.",
+        "noNominees": "This member has no nominees.",
+        "useHeirs": "Nominee can't be paid? Pay the legal heirs instead",
+        "useNominees": "Pay the nominees instead",
+        "heirshipRef": "Heirship (warish) certificate number",
+        "heir": "Heir {n}",
+        "name": "Name",
+        "relation": "Relation",
+        "share": "Share",
+        "phone": "Mobile (optional)",
+        "minor": "Under 18",
+        "minorNote": "Under 18: their guardian receives the money.",
+        "guardian": "Guardian who receives it",
+        "gets": "Gets",
+        "addHeir": "Add heir",
+        "remove": "Remove",
+        "splitEqually": "Split equally",
+        "total": "Total {pct}",
+        "complete": "Makes 100%",
+        "left": "{pct} still to give",
+        "over": "{pct} too much",
+        "paidBy": "Pay by",
+        "refBank": "Bank and account number",
+        "refWallet": "bKash / Nagad number",
+        "choose": "Choose",
+        "paidOut": "On the voucher",
+        "receivedBy": "Guardian {name} receives it",
+        "heirsIntro": "Enter each heir named on the heirship (warish) certificate and their share. The shares must make 100%."
+      },
+      "form": {
+        "title": "Record the death of {name}",
+        "subtitle": "Nothing is paid until another officer approves.",
+        "step1": "When, and what proof",
+        "dateOfDeath": "Date of death",
+        "proofKind": "What paper did the family bring?",
+        "proofRef": "Certificate number (optional)",
+        "step2": "What the estate comes to",
+        "recoverLoans": "First take what is owed on loans",
+        "recoverHint": "Usually on. Turn it off only if the guarantors will repay the loan.",
+        "step3": "Who gets the money",
+        "step4": "Anything else (optional)",
+        "note": "Note",
+        "notePlaceholder": "e.g. the son brought the certificate on 12 October",
+        "submit": "Send for approval",
+        "sending": "Sending…",
+        "back": "Back",
+        "blocked": "Sort these out first:",
+        "guarantees": "This member is a guarantor for {loans}. Those loans will need a new guarantor; look at them after this.",
+        "estimate": "Worked out again at approval, in case money comes in before then.",
+        "errorSummary": "Fix the problems marked above before sending ({n} left)."
+      },
+      "blockers": {
+        "not_active": "This member is no longer active.",
+        "pending_withdrawal": "A savings withdrawal is waiting for a decision. Approve or reject it first.",
+        "pending_exit": "An exit request is waiting. Withdraw or reject it first.",
+        "loan_not_disbursed": "A loan application isn't paid out yet. Reject or cancel it first.",
+        "pending_write_off": "A loan write-off is waiting for a decision. Decide it first.",
+        "negative_balance": "A savings account is below zero. Correct it first.",
+        "pending_correction": "A correction to one of this member's entries is waiting. Decide it first."
+      },
+      "errors": {
+        "date_required": "Enter the date of death.",
+        "invalid_date": "That date isn't valid.",
+        "future_date": "The date can't be after today.",
+        "before_admission": "The date is before the member joined.",
+        "invalid_proof": "Choose the paper the family brought.",
+        "ref_too_long": "Keep it to 64 characters.",
+        "invalid_source": "Choose who gets the money.",
+        "heirship_required": "Enter the heirship (warish) certificate number.",
+        "note_too_long": "Keep the note to 1,000 characters.",
+        "name_required": "Enter the name.",
+        "name_too_long": "That name is too long.",
+        "invalid_relation": "Choose the relation.",
+        "invalid_phone": "Enter a Bangladeshi mobile number, like 01712-345678.",
+        "invalid_share": "Enter a share between 0.01% and 100%.",
+        "guardian_required": "Enter the guardian who will receive it.",
+        "invalid_method": "Choose how to pay.",
+        "ref_required": "Enter the bKash / Nagad number.",
+        "not_found": "This member wasn't found.",
+        "already_pending": "A death settlement for this member is already waiting for approval.",
+        "already_settled": "This member's death settlement is already done.",
+        "no_nominees": "This member has no nominees. Pay the legal heirs instead.",
+        "nominees_changed": "The nominees changed while you were filling this in. Open the page again.",
+        "no_payees": "Add at least one heir.",
+        "too_many_payees": "At most 10 payees.",
+        "shares_total": "The shares add up to {pct}; they must make 100%.",
+        "decided": "Someone has already decided this request.",
+        "self_decision": "You recorded this yourself. Another officer must decide it.",
+        "not_maker": "Only the officer who recorded it can withdraw it.",
+        "note_required": "Write why you are rejecting it.",
+        "not_active": "This member is no longer active.",
+        "pending_withdrawal": "A savings withdrawal is waiting for a decision.",
+        "pending_exit": "An exit request is waiting.",
+        "loan_not_disbursed": "A loan application isn't paid out yet.",
+        "pending_write_off": "A loan write-off is waiting for a decision.",
+        "negative_balance": "A savings account is below zero.",
+        "forbidden": "Only the secretary, president or admin can do this.",
+        "server": "Something went wrong. Nothing was saved; please try again.",
+        "DAY_CLOSED": "Today's books are closed. Approve it on the next business day.",
+        "NO_OPEN_PERIOD": "There is no open financial year for today's date.",
+        "pending_correction": "A correction to one of this member's entries is waiting. Decide it first.",
+        "amount_changed": "The amounts changed since you opened this page (money came in or went out). Look again and approve."
+      },
+      "confirmTitle": "Check once more before paying",
+      "confirmBody": "Approving records these payments in the books. It can't be undone here.",
+      "confirmApprove": "Yes, approve and write the vouchers",
+      "back": "Go back"
     }
   },
   "books": {
@@ -1154,7 +1335,8 @@
     "methods": {
       "cash": "Cash",
       "bank": "Bank",
-      "mobile_wallet": "bKash / Nagad"
+      "mobile_wallet": "bKash / Nagad",
+      "transfer": "Death settlement"
     },
     "accounts": {
       "cash": "Cash in hand",
@@ -1806,7 +1988,8 @@
       "method": {
         "cash": "Cash",
         "bank": "Bank",
-        "mobile_wallet": "bKash / Nagad"
+        "mobile_wallet": "bKash / Nagad",
+        "transfer": "Recovered from the estate"
       },
       "ref": {
         "bank": "Cheque or transfer number",
@@ -2558,7 +2741,11 @@
         "loan_opening": "Running loan brought forward · loan {no}",
         "loan_disbursement": "Loan paid out · loan {no}",
         "loan_repayment": "Loan repayment · loan {no}",
-        "loan_write_off": "Loan written off · loan {no}"
+        "loan_write_off": "Loan written off · loan {no}",
+        "savings_estate": "Savings moved to the estate on death · account {no}",
+        "share_estate": "Shares moved to the estate on death · {ref, plural, one {# share} other {# shares}}",
+        "loan_estate": "Loan recovered from the estate · loan {no}",
+        "death_payout": "Paid to nominee / heir {no}"
       },
       "detail": {
         "principal": "principal {amount}",

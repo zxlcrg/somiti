@@ -97,6 +97,7 @@ export {
   type WriteOffStatus,
   type WriteOffView,
 } from "./write-off";
+export { estateRecoveryQuote, lockLoansOf, recoverFromEstate, runningLoansOf, type EstateLoan, type EstateRecovery } from "./estate";
 export {
   getLoanProduct,
   loanProductEditHistory,

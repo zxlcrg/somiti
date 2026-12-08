@@ -5,7 +5,7 @@ import type { Locale } from "@/i18n/config";
 import { formatDate, formatInteger, formatTaka } from "@/lib/format";
 import type { ShareHolding } from "@/modules/members";
 
-const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱" } as const;
+const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱", transfer: "🔁" } as const;
 
 export async function SharesPanel({
   holding,
@@ -98,7 +98,7 @@ export async function SharesPanel({
                 <span className="share-history-amount">
                   {x.reversed && <span className="chip">{t("reversed")}</span>}
                   {canCorrect && !x.reversed && x.kind === "purchase" && <CorrectLink entryId={x.journalEntryId} />}
-                  {x.kind === "refund" && <span className="chip">{t("refund")}</span>}
+                  {x.kind === "refund" && <span className="chip">{x.paymentMethod === "transfer" ? t("refundEstate") : t("refund")}</span>}
                   {x.kind === "refund" ? `−${taka(x.amount)}` : taka(x.amount)}
                 </span>
               </li>

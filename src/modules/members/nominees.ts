@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { TenantTx } from "@/db/client";
-import { member, nominee, tenant } from "@/db/schema";
+import { deathSettlement, member, nominee, tenant } from "@/db/schema";
 import { toLatinDigits } from "@/lib/digits";
 import { normalizeBdPhone } from "@/lib/phone";
 import { parseSharePercent } from "@/lib/shares";
@@ -50,7 +50,7 @@ export type SaveNomineesResult =
   | {
       ok: false;
       rows: Record<number, NomineeRowErrors>;
-      form?: "shares_total" | "too_many" | "member_inactive" | "not_found";
+      form?: "shares_total" | "too_many" | "member_inactive" | "not_found" | "death_pending";
       /** Total of the shares as entered, in basis points, when form is "shares_total". */
       totalBp?: number;
     };
@@ -118,6 +118,12 @@ export async function saveNominees(
     .for("update", { of: member });
   if (!owner) return { ok: false, rows: {}, form: "not_found" };
   if (owner.status !== "active") return { ok: false, rows: {}, form: "member_inactive" };
+  // A death settlement waiting for approval pays the nominees it was recorded with.
+  const [deathPending] = await tx
+    .select({ id: deathSettlement.id })
+    .from(deathSettlement)
+    .where(and(eq(deathSettlement.tenantId, tenantId), eq(deathSettlement.memberId, memberId), eq(deathSettlement.status, "pending")));
+  if (deathPending) return { ok: false, rows: {}, form: "death_pending" };
 
   const current = await tx
     .select()

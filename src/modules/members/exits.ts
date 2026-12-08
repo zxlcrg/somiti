@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { TenantTx } from "@/db/client";
 import {
+  deathSettlement,
   loan,
   loanGuarantor,
   member,
@@ -61,7 +62,7 @@ export async function exitSettlement(ctx: TenantTx, memberId: string): Promise<E
   return { shareRefund, shares: holding.shares, savings, savingsPayout, total: shareRefund + savingsPayout };
 }
 
-export type ExitBlocker = "not_active" | "pending_withdrawal" | "negative_balance" | "open_loan" | "guarantor";
+export type ExitBlocker = "not_active" | "pending_withdrawal" | "negative_balance" | "open_loan" | "guarantor" | "pending_death";
 
 /** Reasons a member can't leave yet. */
 export async function exitBlockers(ctx: TenantTx, memberId: string): Promise<ExitBlocker[]> {
@@ -88,6 +89,11 @@ export async function exitBlockers(ctx: TenantTx, memberId: string): Promise<Exi
     .innerJoin(loan, and(eq(loan.tenantId, loanGuarantor.tenantId), eq(loan.id, loanGuarantor.loanId)))
     .where(and(eq(loanGuarantor.tenantId, tenantId), eq(loanGuarantor.memberId, memberId), inArray(loan.status, ["applied", "approved", "disbursed"])));
   if ((guarantees?.n ?? 0) > 0) blockers.push("guarantor");
+  const [death] = await tx
+    .select({ id: deathSettlement.id })
+    .from(deathSettlement)
+    .where(and(eq(deathSettlement.tenantId, tenantId), eq(deathSettlement.memberId, memberId), eq(deathSettlement.status, "pending")));
+  if (death) blockers.push("pending_death");
   return blockers;
 }
 
@@ -223,7 +229,8 @@ export async function approveExit(ctx: TenantTx, d: ExitDecision): Promise<ExitD
     .from(member)
     .where(and(eq(member.tenantId, tenantId), eq(member.id, e.memberId)));
   const settlement = await exitSettlement(ctx, e.memberId);
-  const payKey = ACCOUNT_FOR[e.paymentMethod];
+  // An exit is never a transfer (CHECK member_exit_payment_not_transfer).
+  const payKey = ACCOUNT_FOR[e.paymentMethod as PaymentMethod];
   const accounts = await accountIdsByKey(ctx, ["share_capital", "member_savings", payKey] as const);
   const ref = e.paymentRef ? `, ref ${e.paymentRef}` : "";
   const entryNos: bigint[] = [];
@@ -430,7 +437,7 @@ export async function memberExits({ tx, tenantId }: TenantTx, memberId: string):
     id: r.id,
     memberId: r.memberId,
     reason: r.reason,
-    paymentMethod: r.paymentMethod,
+    paymentMethod: r.paymentMethod as PaymentMethod,
     paymentRef: r.paymentRef,
     status: r.status,
     createdAt: r.createdAt,

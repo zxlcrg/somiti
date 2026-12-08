@@ -136,6 +136,7 @@ export const nominee = pgTable(
     removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (t) => [
+    unique("nominee_tenant_id").on(t.tenantId, t.id),
     foreignKey({
       name: "nominee_member_fk",
       columns: [t.tenantId, t.memberId],

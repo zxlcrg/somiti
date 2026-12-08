@@ -5,7 +5,7 @@ import { withTenant } from "../src/db/client";
 import { appUser, loanFine, otpChallenge, savingsFine, tenant, userRole, userSession } from "../src/db/schema";
 import { requestCorrection } from "../src/modules/corrections";
 import { closeDay } from "../src/modules/dayend";
-import { admitMember, approveExit, buyShares, requestExit, saveNominees, setMemberPhoto, updateMember } from "../src/modules/members";
+import { admitMember, approveDeathSettlement, approveExit, buyShares, requestDeathSettlement, requestExit, saveNominees, setMemberPhoto, updateMember } from "../src/modules/members";
 import { postEntry, reverseEntry, submitVoucher } from "../src/modules/ledger";
 import { applyForLoan, approveLoan, createLoanProduct, disburseLoan, repayLoan, requestWriteOff, rescheduleLoan, setLoanProductActive } from "../src/modules/loans";
 import { createProduct, deposit as depositSavings, openAccount, receiveHandover, requestWithdrawal } from "../src/modules/savings";
@@ -183,6 +183,31 @@ beforeAll(async () => {
       if (!exitAsked.ok) throw new Error("seed exit");
       const exited = await approveExit(ctx, { exitId: exitAsked.exitId, userId: collector!.id });
       if (!exited.ok) throw new Error("seed exit approval");
+      const departed = await admitMember(ctx, { nameEn: "Seed deceased", phone: "01744444444" }, { userId: t.adminUserId });
+      if (!departed.ok) throw new Error("seed deceased");
+      await buyShares(
+        ctx,
+        { memberId: departed.member.id, shares: 1, method: "cash", idempotencyKey: `seed-deceased-shares-${t.tenantId}` },
+        { userId: t.adminUserId },
+      );
+      const heirsSaved = await saveNominees(ctx, departed.member.id, [{ nameEn: "Seed nominee", relation: "spouse", share: "100" }], { userId: t.adminUserId });
+      if (!heirsSaved.ok) throw new Error("seed death nominee");
+      const deathAsked = await requestDeathSettlement(
+        ctx,
+        {
+          memberId: departed.member.id,
+          dateOfDeath: (await ctx.tx.select({ d: tenant.businessDate }).from(tenant).where(eq(tenant.id, t.tenantId)))[0]!.d,
+          proofKind: "death_certificate",
+          payeeSource: "nominees",
+          recoverLoans: true,
+          payees: heirsSaved.nominees.map((n) => ({ nomineeId: n.id, method: "cash" })),
+          submitKey: `seed-death-${t.tenantId}`,
+        },
+        { userId: t.adminUserId },
+      );
+      if (!deathAsked.ok) throw new Error("seed death settlement");
+      const settled = await approveDeathSettlement(ctx, { settlementId: deathAsked.settlementId, userId: collector!.id });
+      if (!settled.ok) throw new Error("seed death approval");
       const [day] = await ctx.tx.select({ d: tenant.businessDate }).from(tenant).where(eq(tenant.id, t.tenantId));
       const closed = await closeDay(ctx, { date: day!.d, pieces: {}, note: "Seed close" }, { userId: t.adminUserId });
       if (!closed.ok) throw new Error("seed day close");

@@ -11,7 +11,7 @@ export const STATUS_ICON: Record<LoanStatus, string> = {
   written_off: "🗂️",
 };
 
-export const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱" } as const;
+export const METHOD_ICON = { cash: "💵", bank: "🏦", mobile_wallet: "📱", transfer: "🔁" } as const;
 
 /** "12%" or "12.5%", in the page's digits. */
 export function percent(bp: number, locale: Locale): string {

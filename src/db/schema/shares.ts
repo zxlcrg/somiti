@@ -9,7 +9,8 @@ import { appUser, tenant } from "./tenancy";
  * "refund" pays a member's share capital back when they leave (members/exits.ts); it counts against the holding.
  */
 export const shareTxnKindEnum = pgEnum("share_txn_kind", ["purchase", "opening", "refund"]);
-export const paymentMethodEnum = pgEnum("payment_method", ["cash", "bank", "mobile_wallet"]);
+/** How money moved. "transfer" is a move inside the books with no cash, such as a death settlement moving savings to the nominees' payable account. */
+export const paymentMethodEnum = pgEnum("payment_method", ["cash", "bank", "mobile_wallet", "transfer"]);
 
 /**
  * Shares a member buys. The money is a journal entry (Dr cash, bank or

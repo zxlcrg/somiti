@@ -532,7 +532,8 @@ function view(r: LoanRow): LoanView {
     meetingOn: r.meetingOn,
     disbursedBy: r.disbursedOn ? { nameEn: r.paidEn, nameBn: r.paidBn } : null,
     disbursedOn: r.disbursedOn,
-    paymentMethod: r.paymentMethod,
+    // Disbursements are never a transfer (CHECK loan_payment_not_transfer).
+    paymentMethod: r.paymentMethod as LoanPaymentMethod | null,
     paymentRef: r.paymentRef,
     entryNo: r.entryNo,
     closedOn: r.closedOn,

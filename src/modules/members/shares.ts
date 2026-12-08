@@ -35,7 +35,8 @@ export interface ShareTxnView {
   price: bigint;
   amount: bigint;
   /** NULL only for opening holdings, where no money changed hands. */
-  paymentMethod: PaymentMethod | null;
+  /** "transfer" only on a death settlement's refund (no cash moved). */
+  paymentMethod: PaymentMethod | "transfer" | null;
   paymentRef: string | null;
   businessDate: string;
   createdAt: Date;
@@ -126,7 +127,9 @@ export async function buyShares(
   const [owner] = await tx
     .select({ status: member.status, branchId: member.branchId, memberNo: member.memberNo })
     .from(member)
-    .where(and(eq(member.tenantId, tenantId), eq(member.id, input.memberId)));
+    .where(and(eq(member.tenantId, tenantId), eq(member.id, input.memberId)))
+    // Waits for an exit or death settlement in progress, then sees its outcome.
+    .for("share");
   if (!owner) return { ok: false, errors: { form: "not_found" } };
   if (owner.status !== "active") return { ok: false, errors: { form: "member_inactive" } };
 

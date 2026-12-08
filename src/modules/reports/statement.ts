@@ -20,7 +20,13 @@ export type StatementKind =
   | "loan_opening"
   | "loan_disbursement"
   | "loan_repayment"
-  | "loan_write_off";
+  | "loan_write_off"
+  // A death settlement: savings and shares moved to the estate, loans
+  // recovered from it, and what each nominee or heir was paid.
+  | "savings_estate"
+  | "share_estate"
+  | "loan_estate"
+  | "death_payout";
 
 export interface StatementRow {
   businessDate: string;
@@ -88,11 +94,11 @@ export async function memberStatement(ctx: TenantTx, q: { memberId: string; from
   const res = await ctx.tx.execute<Raw>(sql`
     select * from (
       select t.business_date::text, ${entryNo("t")} as entry_no, t.created_at,
-             'savings_' || t.kind as kind, a.account_no as ref,
+             case when t.payment_method::text = 'transfer' then 'savings_estate' else 'savings_' || t.kind end as kind, a.account_no as ref,
              case when t.kind = 'withdrawal' then -t.amount else t.amount end as savings, 0 as shares, 0 as loan,
              0 as charge, coalesce(f.amount, 0) as fine, 0 as fee,
              case when t.kind = 'deposit' then t.amount + coalesce(f.amount, 0) else 0 end as paid_in,
-             case when t.kind = 'withdrawal' then t.amount else 0 end as paid_out,
+             case when t.kind = 'withdrawal' and t.payment_method::text <> 'transfer' then t.amount else 0 end as paid_out,
              not ${live("t")} as reversed
         from savings_transaction t
         join savings_account a on a.tenant_id = t.tenant_id and a.id = t.account_id
@@ -100,11 +106,11 @@ export async function memberStatement(ctx: TenantTx, q: { memberId: string; from
        where t.tenant_id = ${tenantId} and a.member_id = ${m}
       union all
       select s.business_date::text, ${entryNo("s")}, s.created_at,
-             'share_' || s.kind, s.shares,
+             case when s.payment_method::text = 'transfer' then 'share_estate' else 'share_' || s.kind end, s.shares,
              0, case when s.kind = 'refund' then -s.amount else s.amount end, 0,
              0, 0, 0,
              case when s.kind = 'purchase' then s.amount else 0 end,
-             case when s.kind = 'refund' then s.amount else 0 end,
+             case when s.kind = 'refund' and s.payment_method::text <> 'transfer' then s.amount else 0 end,
              not ${live("s")}
         from share_transaction s
        where s.tenant_id = ${tenantId} and s.member_id = ${m}
@@ -119,10 +125,10 @@ export async function memberStatement(ctx: TenantTx, q: { memberId: string; from
        where l.tenant_id = ${tenantId} and l.member_id = ${m} and l.entry_id is not null
       union all
       select p.business_date::text, ${entryNo("p")}, p.created_at,
-             'loan_repayment', l.loan_no,
+             case when p.payment_method::text = 'transfer' then 'loan_estate' else 'loan_repayment' end, l.loan_no,
              0, 0, -p.principal,
              p.interest, p.fine, 0,
-             p.amount + p.fine, 0,
+             case when p.payment_method::text = 'transfer' then 0 else p.amount + p.fine end, 0,
              not ${live("p")}
         from loan_repayment p
         join loan l on l.tenant_id = p.tenant_id and l.id = p.loan_id
@@ -137,6 +143,17 @@ export async function memberStatement(ctx: TenantTx, q: { memberId: string; from
         from loan_write_off w
         join loan l on l.tenant_id = w.tenant_id and l.id = w.loan_id
        where w.tenant_id = ${tenantId} and l.member_id = ${m} and w.status = 'approved'
+      union all
+      select ds.settled_on::text, ${entryNo("e")}, ds.decided_at,
+             'death_payout', py.position,
+             0, 0, 0,
+             0, 0, 0,
+             0, e.amount,
+             false
+        from death_settlement_entry e
+        join death_settlement ds on ds.tenant_id = e.tenant_id and ds.id = e.settlement_id
+        join death_settlement_payee py on py.tenant_id = e.tenant_id and py.id = e.payee_id
+       where e.tenant_id = ${tenantId} and ds.member_id = ${m} and e.kind = 'payee'
     ) rows
     where business_date <= ${q.to}
     order by business_date, entry_no`);

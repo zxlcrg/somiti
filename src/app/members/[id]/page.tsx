@@ -14,13 +14,19 @@ import {
   canManageMembers,
   canRecordPayments,
   canViewMembers,
+  deathBlockers,
+  deathPlan,
   exitBlockers,
   exitSettlement,
+  memberDeathSettlements,
   getMember,
   listNominees,
   memberEditHistory,
   memberExits,
   shareHolding,
+  type DeathBlocker,
+  type DeathPlan,
+  type DeathSettlementView,
   type MemberEditView,
   sharePrice,
 } from "@/modules/members";
@@ -29,6 +35,7 @@ import { canManageSavings, canTakeDeposits, listProducts, memberAccounts } from 
 import { requireUser } from "../../auth";
 import { MemberAvatar, memberHue } from "../member-avatar";
 import { LoansPanel } from "./loans-panel";
+import { DeathPanel, deathNotice } from "./death-panel";
 import { ExitPanel, exitNotice } from "./exit-panel";
 import { HistoryPanel } from "./history-panel";
 import { NomineesPanel } from "./nominees-panel";
@@ -55,6 +62,9 @@ async function load(id: string) {
     loans: [] as LoanView[],
     guarantees: [] as GuaranteeView[],
     history: [] as MemberEditView[],
+    deaths: [] as DeathSettlementView[],
+    deathPlanNow: null as DeathPlan | null,
+    deathBlockersNow: [] as DeathBlocker[],
   };
   if (!canViewMembers(user.roles)) return none;
   return withTenant(getAppDb(), user.tenantId, async (ctx) => {
@@ -78,6 +88,16 @@ async function load(id: string) {
       exits: await memberExits(ctx, member.id),
       settlement: await exitSettlement(ctx, member.id),
       blockers: await exitBlockers(ctx, member.id),
+      ...(await (async () => {
+        const deaths = await memberDeathSettlements(ctx, member.id);
+        const pending = deaths.find((d) => d.status === "pending");
+        return {
+          deaths,
+          // What approving would pay today, and what stands in the way.
+          deathPlanNow: pending ? await deathPlan(ctx, member.id, pending.recoverLoans) : null,
+          deathBlockersNow: pending ? (await deathBlockers(ctx, member.id)).filter((b) => b !== "not_active") : [],
+        };
+      })()),
       // Old phone numbers and addresses are personal data: only those who manage members see them.
       history: canManageMembers(user.roles) ? await memberEditHistory(ctx, member.id, 20) : [],
     };
@@ -102,10 +122,10 @@ export default async function MemberPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ admitted?: string; nominees?: string; bought?: string; exit?: string; edited?: string }>;
+  searchParams: Promise<{ admitted?: string; nominees?: string; bought?: string; exit?: string; edited?: string; death?: string }>;
 }) {
   const t = await getTranslations("members");
-  const { user, member, addedBy, nominees, holding, price, accounts, hasProducts, exits, settlement, blockers, loans, guarantees, history } = await load(
+  const { user, member, addedBy, nominees, holding, price, accounts, hasProducts, exits, settlement, blockers, loans, guarantees, history, deaths, deathPlanNow, deathBlockersNow } = await load(
     (await params).id,
   );
   if (!canViewMembers(user.roles)) return <p className="notice">{t("noAccess")}</p>;
@@ -124,6 +144,21 @@ export default async function MemberPage({
   const guardian = { nameEn: member.guardianNameEn, nameBn: member.guardianNameBn };
   const commLocale = member.commLocale ?? user.somiti.defaultLocale;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
+  const deathFirst = deaths.some((d) => d.status === "pending" || d.status === "approved");
+  const deathPanel = (
+    <DeathPanel
+      memberId={member.id}
+      memberName={name}
+      memberStatus={member.status}
+      settlements={deaths}
+      plan={deathPlanNow}
+      blockers={deathBlockersNow}
+      locale={locale}
+      canManage={canManageMembers(user.roles)}
+      userId={user.userId}
+      notice={deathNotice(search.death)}
+    />
+  );
 
   const facts: { label: string; value: React.ReactNode }[] = [
     ...(member.guardianRelation && (guardian.nameEn || guardian.nameBn)
@@ -219,6 +254,9 @@ export default async function MemberPage({
         ))}
       </dl>
 
+      {/* A death waiting or settled is the first thing anyone needs to see. */}
+      {deathFirst && deathPanel}
+
       <SavingsPanel
         accounts={accounts}
         memberId={member.id}
@@ -259,12 +297,14 @@ export default async function MemberPage({
         memberName={name}
         locale={locale}
         canEdit={canManageMembers(user.roles) && member.status === "active"}
+        deceased={member.status === "deceased"}
         notice={nomineeNotice}
       />
 
       {canManageMembers(user.roles) && <HistoryPanel history={history} locale={locale} memberId={member.id} />}
 
-      {settlement && (
+
+      {settlement && !deathFirst && (
         <ExitPanel
           memberId={member.id}
           memberName={name}
@@ -278,6 +318,9 @@ export default async function MemberPage({
           notice={exitNotice(search.exit)}
         />
       )}
+
+      {!deathFirst && deathPanel}
+
 
     </div>
   );

@@ -372,6 +372,20 @@
       "when": 1795967305110,
       "tag": "0052_loan_product_edits_trail",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796758843231,
+      "tag": "0053_death_settlement",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796758844046,
+      "tag": "0054_death_settlement_guards_rls",
+      "breakpoints": true
     }
   ]
 }
