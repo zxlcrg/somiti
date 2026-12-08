@@ -41,7 +41,12 @@ stored as `name_en` and `name_bn`, with Bangla collation for sorting.
 
 ## Running it
 
-Needs Node 22, pnpm and Postgres 16.
+Step-by-step guides in Bangla (new PC on Windows, Linux or Mac, server
+deployment, `.env`, database, tests, common problems) are in
+[`docs/`](docs/README.md).
+
+Needs Node 22 or 24 (not 25+, which drops corepack), pnpm via `corepack enable`,
+and Docker for Postgres 16.
 
 ```sh
 pnpm install
@@ -51,6 +56,9 @@ pnpm db:migrate                  # as somiti_owner
 pnpm db:seed                     # optional: a demo somiti with a few entries
 pnpm dev
 ```
+
+To open `pnpm dev` from a phone on the same Wi-Fi, start it with
+`DEV_ORIGINS=<this PC's LAN IP>`.
 
 Or run everything with `docker compose up --build` (set `AUTH_SECRET`,
 `MEMBER_DATA_KEY` and `SMS_CONSOLE=1` in `.env` first; the container runs in
@@ -116,8 +124,9 @@ The secretary, president and admin can edit; only active members.
   don't. A wrong NID can be removed.
 - `member.revision` counts edits; a form saved after someone else's save is
   refused instead of overwriting it.
-- Data fixes run by hand must set `app.user_id` (a real admin) and
-  `app.edit_reason` first, so they show in the history too.
+- Data fixes run by hand must set `app.tenant_id`, `app.user_id` (a real
+  admin) and `app.edit_reason` first, so they show in the history too (see
+  `docs/04-database.md`).
 
 ### Editing a loan product
 
