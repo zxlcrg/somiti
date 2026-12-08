@@ -38,46 +38,67 @@ interface PgLike {
   message?: unknown;
 }
 
-/** A database error by its codes; the message only with quoted values blanked. */
-function describeCause(cause: unknown, depth: number): string {
-  if (!cause || typeof cause !== "object") return redactParams(String(cause)).replace(QUOTED, '"[hidden]"');
-  if (cause instanceof Error && depth < 3) return redactError(cause, depth + 1);
-  const c = cause as PgLike;
+/** "code 23505, constraint x, table y": a database error's identifiers, never its values. */
+function pgSummary(c: PgLike): string {
   const parts = [
     c.code ? `code ${String(c.code)}` : "",
     c.constraint ? `constraint ${String(c.constraint)}` : "",
     c.table ? `table ${String(c.table)}` : "",
     c.column ? `column ${String(c.column)}` : "",
   ].filter(Boolean);
-  const msg = typeof c.message === "string" ? redactParams(c.message).replace(QUOTED, '"[hidden]"') : "";
-  return [msg, parts.length ? `(${parts.join(", ")})` : ""].filter(Boolean).join(" ");
+  return parts.length ? `(${parts.join(", ")})` : "";
+}
+
+/** A message with Drizzle parameters and quoted values blanked. */
+function cleanMessage(message: unknown): string {
+  return typeof message === "string" ? redactParams(message).replace(QUOTED, '"[hidden]"') : "";
+}
+
+function isPgError(e: PgLike): boolean {
+  return Boolean(e.code && (e.routine || e.constraint || e.table));
 }
 
 function redactError(err: Error, depth = 0): string {
   const e = err as Error & PgLike & { query?: unknown; params?: unknown; digest?: unknown };
   let head: string;
   if (typeof e.query === "string" && "params" in e) {
-    // A DrizzleQueryError: rebuild the message from its parts so no value can slip through.
+    // A DrizzleQueryError: rebuilt from its parts so no value can slip through.
     head = `${e.name}: Failed query: ${e.query}\nparams: [hidden]`;
-  } else if (e.code && (e.routine || e.constraint || e.table)) {
-    // A pg DatabaseError of its own.
-    head = `${e.name}: ${describeCause(e, depth)}`;
+  } else if (isPgError(e)) {
+    head = [`${e.name}: ${cleanMessage(e.message)}`, pgSummary(e)].filter(Boolean).join(" ");
   } else {
     head = `${e.name}: ${redactParams(e.message)}`;
   }
   let out = `${head}\n${frames(e.stack)}`.trimEnd();
-  if (e.cause !== undefined && depth < 3) out += `\nCaused by: ${describeCause(e.cause, depth)}`;
+  const cause = e.cause;
+  if (cause !== undefined && cause !== err) {
+    if (cause instanceof Error && depth < 3) {
+      out += `\nCaused by: ${redactError(cause, depth + 1)}`;
+    } else if (cause && typeof cause === "object") {
+      const c = cause as PgLike;
+      out += `\nCaused by: ${[cleanMessage(c.message), pgSummary(c)].filter(Boolean).join(" ")}`;
+    } else if (cause !== null) {
+      out += `\nCaused by: ${cleanMessage(String(cause))}`;
+    }
+  }
   if (e.digest) out += `\nDigest: ${String(e.digest)}`;
   return out;
 }
 
-export function redactArg(arg: unknown, depth = 0): unknown {
+function isPlain(v: object): boolean {
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+export function redactArg(arg: unknown, depth = 0, seen: WeakSet<object> = new WeakSet()): unknown {
   if (typeof arg === "string") return redactParams(arg);
   if (arg instanceof Error) return redactError(arg);
-  if (depth === 0 && arg && typeof arg === "object") {
-    // console.error({ err }) or [err, ...]: redact one level down.
-    if (Array.isArray(arg)) return arg.map((v) => redactArg(v, 1));
-    return Object.fromEntries(Object.entries(arg).map(([k, v]) => [k, redactArg(v, 1)]));
+  // console.error({ ctx: { err } }) or [err, ...]: look inside plain objects and arrays,
+  // a few levels deep. Anything else (Map, URL, class instances) is logged as it is.
+  if (arg && typeof arg === "object" && depth < 4 && !seen.has(arg) && (Array.isArray(arg) || isPlain(arg))) {
+    seen.add(arg);
+    if (Array.isArray(arg)) return arg.map((v) => redactArg(v, depth + 1, seen));
+    return Object.fromEntries(Object.entries(arg).map(([k, v]) => [k, redactArg(v, depth + 1, seen)]));
   }
   return arg;
 }

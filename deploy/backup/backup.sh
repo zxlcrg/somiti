@@ -3,6 +3,9 @@
 #   tag: nightly (default, from the scheduler), daytime (every 2 hours in
 #   office hours), pre-deploy (deploy.sh), pre-restore (restore.sh), or
 #   manual (by hand, e.g. before and after an import).
+#   LOCAL_ONLY=1 skips the off-site copy (restore.sh uses it for pre-restore,
+#   so a copy of an empty database never lands in the locked off-site bucket).
+#   Runs one at a time: a second run waits up to 30 minutes for the first.
 #
 #   1. pg_dump the somiti database and the roles list.
 #   2. Store both, encrypted by restic (RESTIC_PASSWORD), in a repository on
@@ -15,6 +18,9 @@
 # Dumps run as the postgres superuser: row-level security would hide every
 # row from any other role, and the dump would come out empty.
 set -Eeuo pipefail
+
+exec 9> /backups/.backup.lock
+flock -w 1800 9 || { echo "[backup] another backup is still running after 30 minutes" >&2; exit 1; }
 
 TAG="${1:-nightly}"
 case "$TAG" in nightly|daytime|pre-deploy|pre-restore|manual) ;; *) echo "unknown tag: $TAG" >&2; exit 2 ;; esac
@@ -68,10 +74,23 @@ keep_policy() {
 }
 
 save() {
-  local repo="$1"
-  restic -r "$repo" cat config > /dev/null 2>&1 || restic -r "$repo" init
+  local repo="$1" rc=0
+  # Create the repository only when restic says it doesn't exist (exit code 10),
+  # never because of a network or password error.
+  restic -r "$repo" cat config > /dev/null 2>&1 || rc=$?
+  if [ $rc -eq 10 ]; then restic -r "$repo" init; elif [ $rc -ne 0 ]; then restic -r "$repo" cat config > /dev/null; fi
   (cd "$WORK" && restic -r "$repo" backup --host somiti --tag "$TAG" somiti.dump globals.sql)
 }
+
+# Off-site first: trouble with the local repository must not cost the off-site copy.
+if [ -n "${RESTIC_REPOSITORY:-}" ] && [ "${LOCAL_ONLY:-0}" != 1 ]; then
+  STEP="saving off-site"
+  echo "[backup] saving off-site"
+  save "$RESTIC_REPOSITORY"
+elif [ -z "${RESTIC_REPOSITORY:-}" ]; then
+  echo "[backup] WARNING: RESTIC_REPOSITORY is not set, so there is no off-site copy" >&2
+  [ "$TAG" = nightly ] && alert "no off-site backup" "Backup ${STAMP} has no off-site copy: RESTIC_REPOSITORY is not set."
+fi
 
 STEP="saving on this server"
 echo "[backup] saving on this server"
@@ -79,17 +98,9 @@ save "$LOCAL_REPO"
 STEP="thinning old copies on this server"
 for tag in nightly daytime pre-deploy pre-restore manual; do
   # shellcheck disable=SC2046
-  restic -r "$LOCAL_REPO" forget --host somiti --tag "$tag" --group-by host,tags $(keep_policy "$tag") --prune > /dev/null
+  restic -r "$LOCAL_REPO" forget --host somiti --tag "$tag" --group-by host,tags $(keep_policy "$tag") > /dev/null
 done
-
-if [ -n "${RESTIC_REPOSITORY:-}" ]; then
-  STEP="saving off-site"
-  echo "[backup] saving off-site"
-  save "$RESTIC_REPOSITORY"
-else
-  echo "[backup] WARNING: RESTIC_REPOSITORY is not set, so there is no off-site copy" >&2
-  [ "$TAG" = nightly ] && alert "no off-site backup" "Backup ${STAMP} has no off-site copy: RESTIC_REPOSITORY is not set."
-fi
+restic -r "$LOCAL_REPO" prune > /dev/null
 
 if [ "$TAG" = nightly ] && [ "$(date +%u)" = "5" ]; then
   # Fridays: read back a tenth of the data, to catch a damaged repository early.

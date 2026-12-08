@@ -1,26 +1,34 @@
 #!/bin/bash
 # The backup schedule (Bangladesh time), checked once a minute:
-#   BACKUP_TIME (default 02:30)          nightly backup, kept for years
-#   BACKUP_DAYTIME_HOURS (default 09..21 every 2 hours)
-#                                        daytime backups, so a lost server
-#                                        loses at most ~2 hours of entries
-#   Sunday 04:00                         restore test of the off-site copy
-#                                        (or local if there is none); alerts on failure
-# A failed run does not stop the schedule; each script raises its own alarm.
+#   nightly    once a day from BACKUP_TIME (default 02:30), kept for years
+#   daytime    at BACKUP_DAYTIME_HOURS (default every 2 hours, 09-21), so a
+#              lost server loses at most ~2 hours of entries
+#   restore    a restore test of the off-site copy (or local if none) once a
+#   test       week, from Sunday 05:00; alerts on failure
+# "Due and not yet done" (marker files in /backups), so a restart, a reboot
+# or a long run delays a job instead of skipping it. A fresh server takes
+# its first nightly backup as soon as the backup worker starts.
+# Each script raises its own alarm when it fails.
 set -uo pipefail
 BACKUP_TIME="${BACKUP_TIME:-02:30}"
 BACKUP_DAYTIME_HOURS="${BACKUP_DAYTIME_HOURS:-09 11 13 15 17 19 21}"
-echo "[schedule] nightly at ${BACKUP_TIME}; daytime at ${BACKUP_DAYTIME_HOURS} o'clock; restore test Sundays 04:00 (${TZ:-UTC})"
+NIGHTLY_MARK=/backups/.last-nightly
+RESTORE_MARK=/backups/.last-restore-test
+echo "[schedule] nightly from ${BACKUP_TIME}; daytime at ${BACKUP_DAYTIME_HOURS} o'clock; restore test Sundays from 05:00 (${TZ:-UTC})"
+
 while true; do
-  sleep $((60 - $(date +%-S)))
-  now=$(date +%H:%M); hour=$(date +%H); minute=$(date +%M)
-  if [ "$now" = "$BACKUP_TIME" ]; then
-    backup.sh nightly || true
+  today=$(date +%F); now=$(date +%H:%M); hour=$(date +%H); minute=$(date +%M)
+  if [[ ! "$now" < "$BACKUP_TIME" ]] && [ "$(cat "$NIGHTLY_MARK" 2>/dev/null)" != "$today" ]; then
+    backup.sh nightly && echo "$today" > "$NIGHTLY_MARK"
   elif [ "$minute" = "00" ] && [[ " $BACKUP_DAYTIME_HOURS " == *" $hour "* ]]; then
     backup.sh daytime || true
   fi
-  if [ "$(date +%u)" = "7" ] && [ "$now" = "04:00" ]; then
+  # The restore test: once per ISO week, from Sunday 05:00 (after the 04:00 update reboots).
+  week=$(date +%G-%V)
+  if [ "$(date +%u)" = 7 ] && [[ ! "$(date +%H:%M)" < "05:00" ]] && [ "$(cat "$RESTORE_MARK" 2>/dev/null)" != "$week" ]; then
     from=local; [ -n "${RESTIC_REPOSITORY:-}" ] && from=offsite
     restore-test.sh --from "$from" || true
+    echo "$week" > "$RESTORE_MARK"
   fi
+  sleep $((60 - $(date +%-S)))
 done

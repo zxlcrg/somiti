@@ -160,7 +160,8 @@
       "expired": "That code has expired. Ask for a new one.",
       "locked": "Too many wrong codes. Ask for a new code. If no code arrives, try again after 24 hours or ask your somiti's admin to unlock your sign-in.",
       "server": "Something went wrong on our side. Please try again."
-    }
+    },
+    "noCodeHint": "No code? Check the number above. If codes still don't arrive, ask your somiti's admin."
   },
   "dashboard": {
     "greeting": {

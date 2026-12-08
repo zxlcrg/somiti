@@ -14,14 +14,17 @@ cd "$(dirname "$0")/.."
 [ -f .env ] || { echo "deploy/.env is missing: run ./scripts/gen-secrets.sh first" >&2; exit 1; }
 C="docker compose -f compose.prod.yml --env-file .env"
 
+FROM_SHA=$(git -C .. rev-parse --short HEAD)
 if [ "${SKIP_PULL:-0}" != 1 ]; then
   echo "== Pulling the latest code"
   git -C .. pull --ff-only
 fi
 
+# Keep the image the app is running right now (not just whatever was built last).
 had_app=0
-if docker image inspect somiti-app:latest > /dev/null 2>&1; then
-  docker tag somiti-app:latest somiti-app:previous
+running=$($C ps -q app 2>/dev/null || true)
+if [ -n "$running" ]; then
+  docker tag "$(docker inspect -f '{{.Image}}' "$running")" somiti-app:previous
   had_app=1
 fi
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
@@ -33,7 +36,9 @@ echo "== Starting the database and the backup worker"
 $C up -d --wait db
 $C up -d backup
 
-if [ "$($C exec -T db psql -U postgres -d somiti -tAc "select to_regclass('drizzle.__drizzle_migrations') is not null")" = t ]; then
+# A separate step, so a failing check stops the deploy instead of skipping the backup.
+has_data=$($C exec -T db psql -U postgres -d somiti -tAc "select to_regclass('drizzle.__drizzle_migrations') is not null")
+if [ "$has_data" = t ]; then
   echo "== Backing up before migrating"
   # Must succeed: no migration runs without a fresh backup.
   $C exec -T backup backup.sh pre-deploy
@@ -49,8 +54,8 @@ if ! $C up -d --wait --wait-timeout 180 app; then
   if [ "$had_app" = 1 ]; then
     echo "!! Putting the previous version back." >&2
     docker tag somiti-app:previous somiti-app:latest
-    $C up -d --wait --wait-timeout 180 app
-    echo "!! Rolled back the app. Note: migrations from this deploy stay applied." >&2
+    $C up -d --wait --wait-timeout 180 app || { echo "!! The rollback failed too. The site is down: see the runbook, section 7." >&2; exit 2; }
+    echo "!! Rolled back the app to the version from ${FROM_SHA}. Migrations from this deploy stay applied." >&2
   fi
   exit 1
 fi
@@ -63,4 +68,4 @@ $C ps
 echo "== Removing unused images"
 docker image prune -f > /dev/null
 docker builder prune -f --filter until=168h > /dev/null 2>&1 || true
-echo "Deployed $(git -C .. rev-parse --short HEAD)."
+echo "Deployed $(git -C .. rev-parse --short HEAD) (was ${FROM_SHA})."

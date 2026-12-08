@@ -14,7 +14,7 @@ alert() {
   [ -n "${ALERT_NTFY_URL:-}" ] || return 0
   curl -fsS -m 10 -o /dev/null -H "Title: Somiti: restore test failed" -H "Priority: high" -H "Tags: rotating_light" -d "$1" "$ALERT_NTFY_URL" || true
 }
-fail() { echo "[restore-test] FAILED: $*" >&2; alert "Restore test (${FROM}) failed: $*"; exit 1; }
+fail() { echo "[restore-test] FAILED: $*" >&2; alert "Restore test (${FROM}) failed: $*"; FAILED_REPORTED=1; exit 1; }
 # Always leave no scratch database behind, and alert on any unexpected error.
 on_exit() {
   local rc=$?
@@ -25,11 +25,12 @@ trap on_exit EXIT
 q() { psql -d "$1" -tAc "$2"; }
 
 psql -d postgres -qc "drop database if exists $TEST_DB with (force)" > /dev/null
+# Test the newest real backup (restore.sh skips pre-restore copies when it picks "latest").
 restore.sh --from "$FROM" --into "$TEST_DB"
-FAILED_REPORTED=1  # from here on, fail() sends its own message
 
 # 1. How old is the backup in the repository tested? Over 26 hours means a night was missed.
-last=$(restic -r "$REPO" snapshots --host somiti --latest 1 --json | grep -o '"time":"[^"]*"' | sort | tail -1 | cut -d'"' -f4)
+last=$(restic -r "$REPO" snapshots --host somiti --json | grep -o '"time":"[^"]*"' | cut -d'"' -f4 | sort | tail -1)
+[ -n "$last" ] || fail "no backups found in ${FROM}"
 age_h=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 3600 ))
 echo "[restore-test] latest backup in ${FROM} is ${age_h} hours old"
 [ "$age_h" -le 26 ] || fail "the newest ${FROM} backup is ${age_h} hours old (should be under 26)"

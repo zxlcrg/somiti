@@ -67,7 +67,7 @@ jobs:
           test "$(stat -c %a .env)" = 600
           key=$(grep ^MEMBER_DATA_KEY= .env | cut -d= -f2)
           test "$(printf %s "$key" | tr '_-' '/+' | base64 -d 2>/dev/null | wc -c)" = 32 || test "$(node -e "console.log(Buffer.from(process.argv[1],'base64url').length)" "$key")" = 32
-          ! ./scripts/gen-secrets.sh example.org a@example.org 2>/dev/null
+          if ./scripts/gen-secrets.sh example.org a@example.org 2>/dev/null; then echo "overwrote .env"; exit 1; fi
           rm .env
       - name: Backup image builds
         run: docker build -t somiti-backup deploy/backup

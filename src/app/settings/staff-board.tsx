@@ -90,6 +90,11 @@ export function StaffBoard({ staff, me, roles }: { staff: StaffCard[]; me: strin
           {t(`errors.${toggle.errors.form}`)}
         </p>
       )}
+      {unlock.errors?.form && !unlocking && (
+        <p className="form-error" role="alert" key={`unlock-${unlock.attempt}`}>
+          {t(`errors.${unlock.errors.form}`)}
+        </p>
+      )}
 
       <ul className="staff-grid">
         {staff.map((s, i) => {

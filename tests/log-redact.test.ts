@@ -51,6 +51,24 @@ describe("log redaction", () => {
     expect(JSON.stringify(redactArg([err]))).not.toContain("12345678");
   });
 
+  it("names a database error once, without repeating it", async () => {
+    const err = await failedQuery(sql`select ${PHONE}::int`);
+    const out = String(redactArg(err));
+    const cause = (err as { cause: Error }).cause;
+    const pgOut = String(redactArg(cause));
+    expect(pgOut.match(/error:/g)).toHaveLength(1);
+    expect(pgOut).toContain("code 22003");
+    expect(out.match(/Caused by:/g)).toHaveLength(1);
+    expect(out.match(/error: value/g)).toHaveLength(1);
+  });
+
+  it("looks a few levels into plain objects and leaves other objects alone", async () => {
+    const err = await failedQuery(sql`select ${PHONE}::int`);
+    expect(JSON.stringify(redactArg({ ctx: { inner: [err] } }))).not.toContain("12345678");
+    const map = new Map([["a", 1]]);
+    expect(redactArg(map)).toBe(map);
+  });
+
   it("wraps console.error once installed", async () => {
     const seen: unknown[] = [];
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void seen.push(...args));

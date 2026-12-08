@@ -149,6 +149,7 @@ export function SignInForm({ initialSlug, devHint }: { initialSlug: string; devH
           </button>
         )}
       </div>
+      {resendLeft <= 0 && <p className="muted no-code-hint">{t("noCodeHint")}</p>}
       {devHint && <p className="dev-hint">{t("devHint")}</p>}
     </form>
   );
