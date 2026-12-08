@@ -467,7 +467,8 @@
         "server": "Something went wrong on our side. Please try again.",
         "death_pending": "A death settlement is waiting for approval; nominees can't change until it is decided."
       },
-      "subtitleDeceased": "{name} has died. These were the nominees on record."
+      "subtitleDeceased": "{name} has died. These were the nominees on record.",
+      "noneDeceased": "No nominees were on record."
     },
     "photo": {
       "change": "Change photo",
@@ -745,7 +746,7 @@
       },
       "notices": {
         "requested": "Sent for approval. Another officer will check and approve it.",
-        "approved": "Approved and recorded in the books. Now hand each person their money and take their signature.",
+        "approved": "Approved. A voucher is written for each person. Hand each one the amount on their voucher and take their signature on it.",
         "rejected": "The request was rejected. Nothing was paid.",
         "cancelled": "Your request was withdrawn. Nothing was paid."
       },
@@ -772,7 +773,7 @@
         "account": "Savings · {code} #{no}",
         "gross": "Savings and shares together",
         "loan": "Loan {code} #{no}",
-        "loanTaken": "taken for the loan",
+        "loanTaken": "Taken for the loan",
         "recovered": "Taken for loans",
         "net": "Paid to nominees / heirs",
         "leftOwing": "Loan #{no} still owes {amount}. Collect it from the guarantors, or start a write-off.",
@@ -782,7 +783,7 @@
       },
       "payees": {
         "nominees": "Paid to the nominees on record, by their shares.",
-        "noNominees": "This member has no nominees. Pay the legal heirs named on the heirship (warish) certificate.",
+        "noNominees": "This member has no nominees.",
         "useHeirs": "Nominee can't be paid? Pay the legal heirs instead",
         "useNominees": "Pay the nominees instead",
         "heirshipRef": "Heirship (warish) certificate number",
@@ -806,8 +807,8 @@
         "refBank": "Bank and account number",
         "refWallet": "bKash / Nagad number",
         "choose": "Choose",
-        "paidOut": "Paid out",
-        "receivedBy": "Received by guardian {name}",
+        "paidOut": "On the voucher",
+        "receivedBy": "Guardian {name} receives it",
         "heirsIntro": "Enter each heir named on the heirship (warish) certificate and their share. The shares must make 100%."
       },
       "form": {
@@ -830,7 +831,7 @@
         "blocked": "Sort these out first:",
         "guarantees": "This member is a guarantor for {loans}. Those loans will need a new guarantor; look at them after this.",
         "estimate": "Worked out again at approval, in case money comes in before then.",
-        "errorSummary": "Please fix {count, plural, one {# problem} other {# problems}} above before sending."
+        "errorSummary": "Fix the problems marked above before sending ({n} left)."
       },
       "blockers": {
         "not_active": "This member is no longer active.",

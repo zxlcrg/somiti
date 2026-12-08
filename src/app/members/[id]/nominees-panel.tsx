@@ -54,7 +54,7 @@ export async function NomineesPanel({
       {nominees.length === 0 ? (
         <div className="nominees-empty">
           <div className="share-bar empty" aria-hidden="true" />
-          <strong>{t("none")}</strong>
+          <strong>{deceased ? t("noneDeceased") : t("none")}</strong>
           {!deceased && <p className="muted">{t("noneBody")}</p>}
           {canEdit && (
             <Link href={editHref} className="btn primary small">

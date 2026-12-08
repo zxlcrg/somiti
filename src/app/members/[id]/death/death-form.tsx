@@ -545,7 +545,7 @@ export function DeathForm({
                       </div>
                       <div className={`field${err("phone") ? " has-error" : ""}`}>
                         <label htmlFor={id("phone")}>{t("payees.phone")}</label>
-                        <input id={id("phone")} type="tel" inputMode="tel" placeholder="017XX-XXXXXX" value={h.phone} onChange={(ev) => setHeir(h.key, { phone: ev.target.value })} {...invalid(id("phone"), err("phone"))} />
+                        <input id={id("phone")} type="tel" inputMode="tel" placeholder={digits("017XX-XXXXXX")} value={h.phone} onChange={(ev) => setHeir(h.key, { phone: ev.target.value })} {...invalid(id("phone"), err("phone"))} />
                         {err("phone") && <small className="field-error" id={`${id("phone")}-err`}>{err("phone")}</small>}
                       </div>
                     </div>
@@ -616,7 +616,7 @@ export function DeathForm({
 
       {(formError || issues > 0) && (
         <p className="form-error death-summary" role="alert" key={state.attempt} ref={summaryRef} tabIndex={-1}>
-          {formError ?? t("form.errorSummary", { count: issues })}
+          {formError ?? t("form.errorSummary", { n: num(issues) })}
         </p>
       )}
 

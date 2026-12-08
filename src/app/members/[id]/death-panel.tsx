@@ -288,7 +288,13 @@ export async function DeathPanel({
               payees={pending.payees.map((p, i) => ({
                 name: primaryName(p, locale),
                 amount: pendingAmounts ? taka(pendingAmounts[i]!) : "—",
-                how: `${tShares(`methods.${p.paymentMethod}`)}${p.paymentRef ? ` · ${p.paymentRef}` : ""}`,
+                how: [
+                  tShares(`methods.${p.paymentMethod}`),
+                  p.paymentRef,
+                  p.minor ? t("payees.receivedBy", { name: primaryName({ nameEn: p.guardianNameEn, nameBn: p.guardianNameBn }, locale) }) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
               }))}
             />
           )}
