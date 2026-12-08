@@ -17,7 +17,7 @@ import {
 } from "@/db/schema";
 import { toLatinDigits } from "@/lib/digits";
 import { normalizeBdPhone } from "@/lib/phone";
-import { parseSharePercent } from "@/lib/shares";
+import { parseSharePercent, splitByShares } from "@/lib/shares";
 import { recordAudit } from "@/modules/audit/log";
 import { accountIdsByKey, ensureChartAccount, postEntry } from "@/modules/ledger";
 import { estateRecoveryQuote, lockLoansOf, recoverFromEstate, runningLoansOf, type EstateRecovery } from "@/modules/loans";
@@ -51,6 +51,8 @@ import { shareHolding } from "./shares";
  * doesn't wait for them.
  */
 
+export { splitByShares };
+
 export const MAX_DEATH_NOTE = 1000;
 export const MAX_REF = 64;
 export const DEATH_PROOFS = ["death_certificate", "local_certificate", "hospital", "other"] as const;
@@ -66,27 +68,6 @@ const ACCOUNT_FOR: Record<PayMethod, "cash_in_hand" | "bank" | "mobile_wallet"> 
 };
 
 export type DeathStatus = "pending" | "approved" | "rejected" | "cancelled";
-
-// ---------- Splitting ----------
-
-/**
- * Splits `total` paisa by basis-point shares that add to 10000. Each gets
- * the floor of its share; the paisa left over go one each to the largest
- * remainders, earlier payees first on a tie. The parts always add to total.
- */
-export function splitByShares(total: bigint, sharesBp: readonly number[]): bigint[] {
-  if (total <= 0n) return sharesBp.map(() => 0n);
-  const parts = sharesBp.map((bp) => (total * BigInt(bp)) / 10_000n);
-  const rem = sharesBp.map((bp, i) => ({ i, r: (total * BigInt(bp)) % 10_000n }));
-  let left = total - parts.reduce((s, p) => s + p, 0n);
-  rem.sort((a, b) => (a.r === b.r ? a.i - b.i : a.r > b.r ? -1 : 1));
-  for (const { i } of rem) {
-    if (left === 0n) break;
-    parts[i]! += 1n;
-    left -= 1n;
-  }
-  return parts;
-}
 
 // ---------- What it would come to ----------
 

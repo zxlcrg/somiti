@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { TenantTx } from "@/db/client";
 import {
+  deathSettlement,
   loan,
   loanGuarantor,
   member,
@@ -61,7 +62,7 @@ export async function exitSettlement(ctx: TenantTx, memberId: string): Promise<E
   return { shareRefund, shares: holding.shares, savings, savingsPayout, total: shareRefund + savingsPayout };
 }
 
-export type ExitBlocker = "not_active" | "pending_withdrawal" | "negative_balance" | "open_loan" | "guarantor";
+export type ExitBlocker = "not_active" | "pending_withdrawal" | "negative_balance" | "open_loan" | "guarantor" | "pending_death";
 
 /** Reasons a member can't leave yet. */
 export async function exitBlockers(ctx: TenantTx, memberId: string): Promise<ExitBlocker[]> {
@@ -88,6 +89,11 @@ export async function exitBlockers(ctx: TenantTx, memberId: string): Promise<Exi
     .innerJoin(loan, and(eq(loan.tenantId, loanGuarantor.tenantId), eq(loan.id, loanGuarantor.loanId)))
     .where(and(eq(loanGuarantor.tenantId, tenantId), eq(loanGuarantor.memberId, memberId), inArray(loan.status, ["applied", "approved", "disbursed"])));
   if ((guarantees?.n ?? 0) > 0) blockers.push("guarantor");
+  const [death] = await tx
+    .select({ id: deathSettlement.id })
+    .from(deathSettlement)
+    .where(and(eq(deathSettlement.tenantId, tenantId), eq(deathSettlement.memberId, memberId), eq(deathSettlement.status, "pending")));
+  if (death) blockers.push("pending_death");
   return blockers;
 }
 

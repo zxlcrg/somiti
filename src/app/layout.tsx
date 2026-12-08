@@ -28,6 +28,7 @@ import "./savings.css";
 import "./opening.css";
 import "./loans.css";
 import "./exit.css";
+import "./death.css";
 import "./dashboard.css";
 import "./sheet.css";
 import "./settings.css";

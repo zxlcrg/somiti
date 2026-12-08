@@ -1,0 +1,262 @@
+/* Death settlement: the profile panel and the request page. Builds on exit.css. */
+
+.death h2 span[aria-hidden] {
+  margin-right: 0.15rem;
+}
+
+.death.waiting {
+  border-color: color-mix(in srgb, #8e6bd8 55%, var(--line));
+  background:
+    radial-gradient(circle at 100% 0, color-mix(in srgb, #8e6bd8 14%, transparent), transparent 50%),
+    var(--card);
+}
+
+.death-check {
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 9%, var(--bg));
+  font-size: 0.92rem;
+}
+
+.death-warn {
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.75rem;
+  background: rgba(245, 166, 35, 0.14);
+  color: color-mix(in srgb, #b26a00 85%, var(--fg));
+  font-weight: 500;
+}
+
+.settlement-lines .minus {
+  color: #d93a3f;
+}
+
+.settlement-lines li.total {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.settlement-lines li.total strong {
+  font-size: 1.25rem;
+  color: var(--accent-2);
+}
+
+/* Request page: numbered steps */
+
+.death-form .death-step {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.death-step-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.step-no {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.death-form .field > input,
+.death-form .field > select {
+  width: 100%;
+  height: 3rem;
+  padding: 0.6rem 0.85rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  outline: 0;
+}
+
+.death-form .field > input:focus,
+.death-form .field > select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.death-form .field.has-error > input,
+.death-form .field.has-error > select {
+  border-color: #e5484d;
+}
+
+.proof-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.method-tiles.compact button {
+  padding: 0.55rem 0.4rem;
+  font-size: 0.9rem;
+}
+
+.method-tiles.compact button span {
+  font-size: 1.2rem;
+}
+
+.death-sub {
+  margin-top: 0.4rem;
+}
+
+.death-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.death-toggle input {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+  flex: none;
+}
+
+.death-toggle span {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.death-loans li span:nth-child(2) small {
+  white-space: nowrap;
+}
+
+/* Payees */
+
+.death-payees {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.death-payee {
+  --h: 168;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-left: 5px solid hsl(var(--h) 65% 50%);
+  border-radius: 1rem;
+  background: var(--bg);
+  animation: rise 0.35s ease-out both;
+}
+
+.death-payee header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.death-payee .nominee-dot {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+
+.death-payee-name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.death-payee-name strong {
+  overflow-wrap: anywhere;
+}
+
+.death-gets {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.death-gets small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.death-gets strong {
+  font-size: 1.15rem;
+  color: var(--accent-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.death-payees.read {
+  margin-top: 1rem;
+}
+
+.death-pay {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.death-minor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.death-minor input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--accent);
+}
+
+.death-switch {
+  justify-self: start;
+  padding: 0.4rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.death-remove {
+  justify-self: end;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .proof-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .death-payee header {
+    flex-wrap: wrap;
+  }
+
+  .death-gets {
+    width: 100%;
+    grid-auto-flow: column;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-top: 0.4rem;
+    border-top: 1px dashed var(--line);
+  }
+}
