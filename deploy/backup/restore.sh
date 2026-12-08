@@ -4,7 +4,7 @@
 #   restore.sh --into somiti_restore_test               # a scratch copy, safe any time
 #   restore.sh --into somiti --replace                  # replace the live database (stop the app first!)
 # Options:
-#   --from local|offsite   which repository (default: local, falls back to off-site if empty)
+#   --from local|offsite   which repository (default: local; off-site if there is no local one)
 #   --snapshot ID          a restic snapshot id. Default: the newest backup that is
 #                          not a pre-restore copy. List them with:
 #                          restic -r /backups/local snapshots
@@ -53,7 +53,7 @@ if [ -z "$SNAPSHOT" ]; then
   # restic lists snapshots oldest first; the last row is the newest.
   SNAPSHOT=$(restic -r "$REPO" snapshots --host somiti --tag nightly --tag daytime --tag manual --tag pre-deploy --compact \
     | grep -E '^[0-9a-f]{8} ' | tail -1 | cut -d' ' -f1 || true)
-  [ -n "$SNAPSHOT" ] || { echo "no backups found in $REPO" >&2; exit 1; }
+  [ -n "$SNAPSHOT" ] || { echo "no backups found in $REPO (to use the off-site copy add: --from offsite)" >&2; exit 1; }
 fi
 echo "[restore] using this backup:"
 restic -r "$REPO" snapshots --host somiti "$SNAPSHOT"
@@ -87,7 +87,7 @@ cleanup() {
 trap cleanup EXIT
 
 echo "[restore] fetching the backup"
-restic -r "$REPO" dump --retry-lock 10m --host somiti "$SNAPSHOT" /somiti.dump > "$WORK/somiti.dump"
+timeout 60m restic -r "$REPO" dump --retry-lock 10m --host somiti "$SNAPSHOT" /somiti.dump > "$WORK/somiti.dump"
 pg_restore --list "$WORK/somiti.dump" > /dev/null
 
 psql -v ON_ERROR_STOP=1 -qd postgres -c "drop database if exists \"$INCOMING\" with (force)"

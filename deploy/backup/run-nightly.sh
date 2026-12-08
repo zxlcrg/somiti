@@ -36,14 +36,16 @@ while [ "$STOPPING" = 0 ]; do
   if [[ ! "$now" < "$BACKUP_TIME" ]] && [ "$(cat "$NIGHTLY_DONE" 2> /dev/null)" != "$today" ] \
      && [ $((epoch - $(cat "$NIGHTLY_TRIED" 2> /dev/null || echo 0))) -ge 3600 ]; then
     echo "$epoch" > "$NIGHTLY_TRIED"
-    run bash -c 'backup.sh nightly && date +%F > '"$NIGHTLY_DONE"
+    run bash -c "backup.sh nightly && echo $today > $NIGHTLY_DONE"
   fi
 
+  [ "$STOPPING" = 1 ] && break
   if [ "$minute" = "00" ] && [[ " $BACKUP_DAYTIME_HOURS " == *" $hour "* ]] && [ "$last_daytime" != "$today $hour" ]; then
     last_daytime="$today $hour"
     run backup.sh daytime
   fi
 
+  [ "$STOPPING" = 1 ] && break
   week=$(date +%G-%V)
   if [ "$(date +%u)" = 7 ] && [[ ! "$(date +%H:%M)" < "05:00" ]] && [ "$(cat "$RESTORE_MARK" 2> /dev/null)" != "$week" ]; then
     echo "$week" > "$RESTORE_MARK"

@@ -119,7 +119,7 @@ services:
     # An init process to reap children; the scheduler lets a running job finish
     # when stopped, within stop_grace_period.
     init: true
-    stop_grace_period: 2m
+    stop_grace_period: 15m
     logging: *logging
     environment:
       PGHOST: db

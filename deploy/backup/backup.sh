@@ -23,8 +23,6 @@
 # row from any other role, and the dump would come out empty.
 set -Eeuo pipefail
 
-exec 9> /backups/.backup.lock
-flock -w 1800 9 || { echo "[backup] another backup is still running after 30 minutes" >&2; exit 1; }
 
 TAG="${1:-nightly}"
 case "$TAG" in nightly|daytime|pre-deploy|pre-restore|manual) ;; *) echo "unknown tag: $TAG" >&2; exit 2 ;; esac
@@ -48,10 +46,12 @@ alert() {
 # Runs on every exit: a failure anywhere (functions and subshells included) raises the alarm.
 finish() {
   local rc=$?
-  rm -rf "$WORK"
+  # Only the run holding the lock owns the work folder.
+  [ "${LOCKED:-0}" = 1 ] && rm -rf "$WORK"
   if [ $rc -ne 0 ]; then
     local msg="Backup ${STAMP} (${TAG}) failed while ${STEP}. Check: docker compose logs backup"
-    [ "$OFFSITE_FAILED" = 1 ] && msg="Backup ${STAMP} (${TAG}): the off-site copy failed (the copy on this server was made). Check the R2 keys and: docker compose logs backup"
+    [ "$OFFSITE_FAILED" = 1 ] && [ "${LOCAL_SAVED:-0}" != 1 ] && msg="Backup ${STAMP} (${TAG}): BOTH copies failed (off-site, and on this server while ${STEP}). There is no new backup. Check: docker compose logs backup"
+    [ "$OFFSITE_FAILED" = 1 ] && [ "${LOCAL_SAVED:-0}" = 1 ] && msg="Backup ${STAMP} (${TAG}): the off-site copy failed (the copy on this server was made). Check the R2 keys and: docker compose logs backup"
     echo "[backup] $msg" >&2
     # Only scheduled runs report to healthchecks.io, which expects one a night.
     [ "$KIND" = nightly ] && ping_hc /fail
@@ -59,6 +59,11 @@ finish() {
   fi
 }
 trap finish EXIT
+
+STEP="waiting for another backup to finish"
+exec 9> /backups/.backup.lock
+flock -w 1800 9
+LOCKED=1
 
 rm -rf "$WORK" && mkdir -p "$WORK" && chmod 700 "$WORK"
 [ "$KIND" = nightly ] && ping_hc /start
@@ -71,7 +76,11 @@ pg_dumpall --globals-only --no-role-passwords --file="$WORK/globals.sql"
 # A dump that pg_restore can't list is worthless; catch it now, not on restore day.
 pg_restore --list "$WORK/somiti.dump" > /dev/null
 SIZE=$(du -h "$WORK/somiti.dump" | cut -f1)
-if [ "$(psql -d somiti -tAc "select to_regclass('public.tenant') is not null and exists (select 1 from tenant)")" != t ]; then
+STEP="checking whether the database holds a somiti"
+has_tenant_table=$(psql -v ON_ERROR_STOP=1 -d somiti -tAc "select to_regclass('public.tenant') is not null")
+has_somiti=f
+[ "$has_tenant_table" = t ] && has_somiti=$(psql -v ON_ERROR_STOP=1 -d somiti -tAc "select exists (select 1 from tenant)")
+if [ "$has_somiti" != t ]; then
   echo "[backup] the database holds no somiti yet: saving as 'empty', on this server only"
   TAG=empty
 fi
@@ -92,7 +101,7 @@ save() {
   # (explicit returns: set -e does not apply inside a function called with ||)
   timeout 10m restic -r "$repo" cat config > /dev/null 2>&1 || rc=$?
   if [ $rc -eq 10 ]; then
-    restic -r "$repo" init || return 1
+    timeout 10m restic -r "$repo" init || return 1
   elif [ $rc -ne 0 ]; then
     echo "[backup] can't open repository $repo (restic exit $rc)" >&2; return 1
   fi
@@ -111,6 +120,7 @@ fi
 STEP="saving on this server"
 echo "[backup] saving on this server"
 save "$LOCAL_REPO"
+LOCAL_SAVED=1
 STEP="thinning old copies on this server"
 for tag in nightly daytime pre-deploy pre-restore manual empty; do
   # shellcheck disable=SC2046
@@ -122,7 +132,7 @@ if [ "$KIND" = nightly ] && [ "$(date +%u)" = "5" ]; then
   # Fridays: read back a tenth of the data, to catch a damaged repository early.
   STEP="checking the repositories"
   restic -r "$LOCAL_REPO" check --read-data-subset=10%
-  [ -z "${RESTIC_REPOSITORY:-}" ] || [ "$OFFSITE_FAILED" = 1 ] || restic -r "$RESTIC_REPOSITORY" check --read-data-subset=10%
+  [ -z "${RESTIC_REPOSITORY:-}" ] || [ "$OFFSITE_FAILED" = 1 ] || timeout 60m restic -r "$RESTIC_REPOSITORY" check --read-data-subset=10%
 fi
 
 # Disk space: warn well before a full disk stops the database.
