@@ -8,6 +8,7 @@ import { formatBdPhone, normalizeBdPhone } from "../src/lib/phone";
 import {
   MAX_CODE_ATTEMPTS,
   MAX_CODES_PER_HOUR,
+  MAX_WRONG_CODES_PER_DAY,
   readSession,
   requestSignInCode,
   revokeSession,
@@ -165,11 +166,10 @@ describe("sign-in with an SMS code", () => {
     await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
     const right = box.lastCode();
     const wrong = right === "000000" ? "111111" : "000000";
-    for (let left = MAX_CODE_ATTEMPTS - 1; left > 0; left--) {
+    for (let i = 1; i < MAX_CODE_ATTEMPTS; i++) {
       expect(await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: wrong })).toEqual({
         ok: false,
         reason: "invalid",
-        attemptsLeft: left,
       });
     }
     expect(await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: wrong })).toEqual({
@@ -177,6 +177,57 @@ describe("sign-in with an SMS code", () => {
       reason: "locked",
     });
     expect(await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: right })).toEqual({
+      ok: false,
+      reason: "locked",
+    });
+  });
+
+  it("answers a wrong code the same way for a registered and an unknown number", async () => {
+    const s = await newSomiti();
+    const box = smsOutbox();
+    await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
+    const wrong = box.lastCode() === "000000" ? "111111" : "000000";
+    const real = await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: wrong });
+    const unknown = await verifySignInCode(app.db, { slug: s.slug, phone: newPhone(), code: wrong });
+    expect(real).toEqual(unknown);
+  });
+
+  it(`stops sending and accepting codes after ${MAX_WRONG_CODES_PER_DAY} wrong ones in a day`, async () => {
+    const s = await newSomiti();
+    const box = smsOutbox();
+    const [user] = await withTenant(app.db, s.tenantId, ({ tx }) =>
+      tx.select({ id: appUser.id }).from(appUser).where(sql`${appUser.phone} = ${s.phone}`),
+    );
+    // Earlier today: two used-up codes with 5 wrong tries each.
+    await asOwner(
+      s.tenantId,
+      sql`insert into otp_challenge (tenant_id, user_id, code_hash, attempts, expires_at, created_at)
+          values (${s.tenantId}, ${user!.id}, 'x', 5, now() - interval '3 hours', now() - interval '3 hours'),
+                 (${s.tenantId}, ${user!.id}, 'x', 5, now() - interval '2 hours', now() - interval '2 hours')`,
+    );
+    expect(await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms })).toMatchObject({ status: "sent" });
+    expect(box.sent).toHaveLength(0);
+
+    // A day later the oldest tries no longer count and sign-in works again.
+    await asOwner(s.tenantId, sql`update otp_challenge set created_at = created_at - interval '1 day' where user_id = ${user!.id}`);
+    await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
+    expect(box.sent).toHaveLength(1);
+    expect(await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: box.lastCode() })).toMatchObject({ ok: true });
+  });
+
+  it("refuses even the right code once the daily limit is reached", async () => {
+    const s = await newSomiti();
+    const box = smsOutbox();
+    await requestSignInCode(app.db, { slug: s.slug, phone: s.phone, sms: box.sms });
+    const [user] = await withTenant(app.db, s.tenantId, ({ tx }) =>
+      tx.select({ id: appUser.id }).from(appUser).where(sql`${appUser.phone} = ${s.phone}`),
+    );
+    await asOwner(
+      s.tenantId,
+      sql`insert into otp_challenge (tenant_id, user_id, code_hash, attempts, expires_at, created_at)
+          values (${s.tenantId}, ${user!.id}, 'x', ${MAX_WRONG_CODES_PER_DAY}, now() - interval '3 hours', now() - interval '3 hours')`,
+    );
+    expect(await verifySignInCode(app.db, { slug: s.slug, phone: s.phone, code: box.lastCode() })).toEqual({
       ok: false,
       reason: "locked",
     });

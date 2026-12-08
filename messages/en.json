@@ -157,9 +157,8 @@
       "unknown_somiti": "We couldn't find a somiti with that code.",
       "too_many": "Too many codes requested. Please wait an hour and try again.",
       "invalid_code": "That code isn't right.",
-      "attemptsLeft": "{count, plural, one {# try left} other {# tries left}}.",
       "expired": "That code has expired. Ask for a new one.",
-      "locked": "Too many wrong tries. Ask for a new code.",
+      "locked": "Too many wrong tries. Ask for a new code. If none arrives, try again in a few hours.",
       "server": "Something went wrong on our side. Please try again."
     }
   },

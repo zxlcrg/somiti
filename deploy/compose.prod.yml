@@ -1,0 +1,144 @@
+# Production stack for one server. Run from the deploy/ folder:
+#   docker compose -f compose.prod.yml --env-file .env up -d
+# deploy/scripts/deploy.sh does the full, safe sequence (backup, migrate, start).
+#
+# Only Caddy is reachable from outside (ports 80 and 443). Postgres sits on an
+# internal network with no route out and no published port.
+
+name: somiti
+
+x-logging: &logging
+  # Log rotation: at most 5 files of 10 MB per container.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD in deploy/.env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in deploy/.env}
+      TZ: Asia/Dhaka
+    command: >
+      postgres
+      -c log_min_duration_statement=2000
+      -c log_connections=off
+      -c shared_buffers=256MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    networks: [internal]
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "somiti"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # One-shot job: applies migrations as somiti_owner, then exits.
+  # Also the "tools" container for one-off commands such as creating a somiti.
+  migrate:
+    build:
+      context: ..
+      target: migrate
+    image: somiti-tools:latest
+    logging: *logging
+    environment:
+      DATABASE_OWNER_URL: postgres://somiti_owner:${OWNER_DB_PASSWORD}@db:5432/somiti
+      TZ: Asia/Dhaka
+    networks: [internal]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build:
+      context: ..
+      target: app
+    image: somiti-app:latest
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DATABASE_URL: postgres://somiti_app:${APP_DB_PASSWORD}@db:5432/somiti
+      TZ: Asia/Dhaka
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in deploy/.env}
+      MEMBER_DATA_KEY: ${MEMBER_DATA_KEY:?set MEMBER_DATA_KEY in deploy/.env}
+      SMS_CONSOLE: ${SMS_CONSOLE:-1}
+      ALERT_NTFY_URL: ${ALERT_NTFY_URL:-}
+    # "egress" only lets it reach the internet (alerts); no port is published.
+    networks: [internal, egress]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # HTTPS in front of the app. Gets and renews Let's Encrypt certificates by itself.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal, egress]
+    depends_on:
+      app:
+        condition: service_started
+
+  # Nightly encrypted backups: one copy on this server, one off-site.
+  backup:
+    build: ./backup
+    image: somiti-backup:latest
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: somiti
+      TZ: Asia/Dhaka
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:?set RESTIC_PASSWORD in deploy/.env}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      AWS_ACCESS_KEY_ID: ${BACKUP_S3_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET:-}
+      AWS_DEFAULT_REGION: ${BACKUP_S3_REGION:-auto}
+      HEALTHCHECK_PING_URL: ${HEALTHCHECK_PING_URL:-}
+      ALERT_NTFY_URL: ${ALERT_NTFY_URL:-}
+    volumes:
+      - backups:/backups
+    networks: [internal, egress]
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  # No route to the internet. The database lives only here.
+  internal:
+    internal: true
+  # Outbound internet for Caddy (certificates), the app (alerts) and backups (off-site copy).
+  egress:
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  backups:

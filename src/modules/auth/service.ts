@@ -25,6 +25,13 @@ export const MAX_CODE_ATTEMPTS = 5;
 export const RESEND_COOLDOWN_SECONDS = 60;
 export const MAX_CODES_PER_HOUR = 5;
 export const SESSION_TTL_DAYS = 30;
+/**
+ * Wrong codes allowed per person in any 24 hours, across all their codes.
+ * Past this, no new code is sent and no code is accepted until the oldest
+ * wrong try is a day old. Without it, 5 tries x 5 codes an hour adds up to
+ * about 600 guesses a day, every day.
+ */
+export const MAX_WRONG_CODES_PER_DAY = 10;
 /** How stale last_seen_at may get before a request refreshes it. */
 const LAST_SEEN_REFRESH_MINUTES = 15;
 
@@ -38,7 +45,8 @@ export type RequestCodeResult =
 
 export type VerifyCodeResult =
   | { ok: true; cookie: string; expiresAt: Date; locale: Locale | null }
-  | { ok: false; reason: "invalid"; attemptsLeft?: number }
+  // No "tries left" count: it would differ between registered and unknown numbers.
+  | { ok: false; reason: "invalid" }
   | { ok: false; reason: "expired" | "locked" };
 
 export interface SessionUser {
@@ -63,6 +71,21 @@ async function findActiveUser({ tx, tenantId }: TenantTx, phone: string) {
     .from(appUser)
     .where(and(eq(appUser.tenantId, tenantId), eq(appUser.phone, phone), eq(appUser.isActive, true)));
   return user;
+}
+
+/** Wrong codes this person typed in the last 24 hours, over all their codes. */
+async function wrongCodesToday({ tx, tenantId }: TenantTx, userId: string): Promise<number> {
+  const [row] = await tx
+    .select({ n: sql<number>`coalesce(sum(${otpChallenge.attempts}), 0)::int` })
+    .from(otpChallenge)
+    .where(
+      and(
+        eq(otpChallenge.tenantId, tenantId),
+        eq(otpChallenge.userId, userId),
+        gt(otpChallenge.createdAt, sql`now() - interval '24 hours'`),
+      ),
+    );
+  return row?.n ?? 0;
 }
 
 /** Step one: text a fresh code to the phone, if it belongs to an active user of the somiti. */
@@ -100,6 +123,11 @@ export async function requestSignInCode(
           gt(otpChallenge.createdAt, sql`now() - interval '1 hour'`),
         ),
       );
+    // Same answer as for an unknown number: no hint that the account is locked.
+    if ((await wrongCodesToday(ctx, user.id)) >= MAX_WRONG_CODES_PER_DAY) {
+      console.warn(`[auth] sign-in locked for 24 hours after ${MAX_WRONG_CODES_PER_DAY} wrong codes (user ${user.id})`);
+      return { result: { status: "sent", resendInSeconds: RESEND_COOLDOWN_SECONDS } as const };
+    }
     if ((recent?.n ?? 0) >= MAX_CODES_PER_HOUR) {
       return { result: { status: "too_many", retryInSeconds: 60 * 60 } as const };
     }
@@ -154,6 +182,7 @@ export async function verifySignInCode(
     const challenge = row?.challenge;
     if (!challenge || challenge.consumedAt) return { ok: false, reason: "invalid" };
     if (challenge.attempts >= MAX_CODE_ATTEMPTS) return { ok: false, reason: "locked" };
+    if ((await wrongCodesToday(ctx, user.id)) >= MAX_WRONG_CODES_PER_DAY) return { ok: false, reason: "locked" };
     if (row.expired) return { ok: false, reason: "expired" };
 
     if (!sameHash(challenge.codeHash, hashSignInCode(challenge.id, code))) {
@@ -161,7 +190,7 @@ export async function verifySignInCode(
       await ctx.tx.update(otpChallenge).set({ attempts }).where(eq(otpChallenge.id, challenge.id));
       return attempts >= MAX_CODE_ATTEMPTS
         ? { ok: false, reason: "locked" }
-        : { ok: false, reason: "invalid", attemptsLeft: MAX_CODE_ATTEMPTS - attempts };
+        : { ok: false, reason: "invalid" };
     }
 
     await ctx.tx.update(otpChallenge).set({ consumedAt: sql`now()` }).where(eq(otpChallenge.id, challenge.id));

@@ -1,0 +1,33 @@
+# HTTPS for Somiti. Caddy gets and renews the certificate from Let's Encrypt
+# on its own; DOMAIN must already point at this server (an A record).
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Opening-balance CSVs are posted at up to 4 MB; nothing legitimate is bigger.
+	request_body {
+		max_size 6MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+
+	# One app container, so no active health checks here: Docker restarts it if it crashes,
+	# and the uptime monitor watches /api/health from outside.
+	reverse_proxy app:3000
+
+	log {
+		output stdout
+		format json
+	}
+}

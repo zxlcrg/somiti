@@ -46,9 +46,8 @@ export function SignInForm({ initialSlug, devHint }: { initialSlug: string; devH
   }, [state.sentAt, state.devSms]);
 
   const error = state.error ? (
-    <p className="form-error" role="alert" key={`${state.error}-${state.attemptsLeft}`}>
+    <p className="form-error" role="alert" key={`${state.error}-${state.sentAt}-${state.errorAt}`}>
       {t(`errors.${state.error}`)}
-      {state.attemptsLeft !== undefined && <> {t("errors.attemptsLeft", { count: state.attemptsLeft })}</>}
     </p>
   ) : null;
 
@@ -118,7 +117,7 @@ export function SignInForm({ initialSlug, devHint }: { initialSlug: string; devH
         </button>
       </p>
       <OtpInput
-        key={`${state.sentAt}-${state.attemptsLeft}-${state.error}`}
+        key={`${state.sentAt}-${state.error}-${state.errorAt}`}
         name="code"
         label={t("codeLabel")}
         digitLabel={(n) => t("digit", { n })}

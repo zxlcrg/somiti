@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { TenantTx } from "@/db/client";
-import { appUser, branch, tenant, userRole } from "@/db/schema";
+import { appUser, branch, tenant, userRole, userSession } from "@/db/schema";
 import { isLocale, type Locale } from "@/i18n/config";
 import { parseTaka } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
@@ -268,6 +268,14 @@ export async function updateStaff(
       .where(and(eq(userRole.tenantId, tenantId), eq(userRole.userId, userId), inArray(userRole.role, removed)));
   }
   if (added.length) await tx.insert(userRole).values(added.map((role) => ({ tenantId, userId, role })));
+  // A new phone or fewer roles signs the person out everywhere, so a session
+  // opened with the old number or the old powers can't carry on.
+  if (before.phone !== phone || removed.length) {
+    await tx
+      .update(userSession)
+      .set({ revokedAt: sql`now()` })
+      .where(and(eq(userSession.tenantId, tenantId), eq(userSession.userId, userId), isNull(userSession.revokedAt)));
+  }
   await recordAudit(ctx, {
     actorUserId: actor.userId,
     action: "settings.staff.update",

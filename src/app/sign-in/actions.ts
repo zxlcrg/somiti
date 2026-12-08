@@ -29,11 +29,12 @@ export interface SignInState {
   slug: string;
   phone: string;
   error?: SignInError;
-  attemptsLeft?: number;
   /** Seconds until "resend" unlocks, counted from sentAt. */
   resendIn?: number;
   /** Changes on every send, so the page restarts its countdown. */
   sentAt?: number;
+  /** Changes on every failed check, so the code boxes clear and the error is announced again. */
+  errorAt?: number;
   /** Development only: the SMS that would have been sent, for the browser console. */
   devSms?: { to: string; text: string };
 }
@@ -96,7 +97,7 @@ export async function signInAction(prev: SignInState, form: FormData): Promise<S
       return {
         ...prev,
         error: result.reason === "invalid" ? "invalid_code" : result.reason,
-        attemptsLeft: result.reason === "invalid" ? result.attemptsLeft : undefined,
+        errorAt: Date.now(),
       };
     }
     const store = await cookies();
